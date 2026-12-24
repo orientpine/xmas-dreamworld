@@ -259,6 +259,7 @@ async function main(): Promise<void> {
     shards.children[found.size - 1].classList.add("on");
     if (found.size === VIEWPOINTS.length - 2) sound.prepareCarol();
     due = found.size === VIEWPOINTS.length;
+    document.body.classList.toggle("complete", due);
     if (index === VIEWPOINTS.length - 1) openView();
   };
 

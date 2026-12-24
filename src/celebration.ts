@@ -159,8 +159,9 @@ export class Celebration {
       { at: CUES.fireworks - 1.9, ease: 3, fov: 66, eye: (t) => v3(0, 17 + (t - CUES.fireworks) * 0.12, -102), look: () => v3(0, 66, -222) },
       { at: CUES.aurora - 1.6, ease: 3, fov: 78, eye: () => v3(0, 19.8, -102), look: (t) => v3(-66 + (t - CUES.aurora) * 7, 132, -196) },
       { at: CUES.gifts - 1.9, ease: 3, fov: 66, eye: () => v3(0, 3.4, -108), look: () => v3(0, 13.5, PLAZA.z) },
-      { at: CUES.ride - 1.6, ease: 3.2, fov: 72, eye: () => sleigh.seat(), look: (t) => tourAt(t + 1.5).add(v3(0, -1.5, 0)).lerp(tourAt(t + 0.9).add(v3(0, 6, 0)), 0.5) },
+      { at: CUES.ride - 1.6, ease: 3.2, fov: 72, eye: () => sleigh.seat(this.course()), look: (t) => tourAt(t + 1.5).add(v3(0, -1.5, 0)).lerp(tourAt(t + 0.9).add(v3(0, 6, 0)), 0.5) },
     ];
+    this.group.visible = false;
   }
 
   get active(): boolean {

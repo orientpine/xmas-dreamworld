@@ -78,7 +78,8 @@ body.paused #hint { opacity: .9; }
 #again, #skip { display: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--gold); pointer-events: auto; opacity: .75; }
 #again svg, #skip svg { width: 20px; stroke-width: 1.1; }
 body.ended:not(.ending) #again, body.ending #skip { display: grid; }
-body:is(.ended, .ending) #shards, body.ending :is(#nav, #stick, #hint) { display: none; }
+body.ended #shards { margin: 0 56px 15px 0; }
+body.ended.complete #shards, body.ending :is(#shards, #nav, #stick, #hint) { display: none; }
 
 #intro {
   position: fixed;
