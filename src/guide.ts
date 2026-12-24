@@ -38,24 +38,28 @@ function buildRoute(): THREE.Vector3[] {
   return route;
 }
 
+/** The fairy's figure, always facing the camera: `uAt` where she is, `uTilt` how far she leans, `uSize` in metres. */
+export function fairy(shared: Record<string, THREE.IUniform>, at: THREE.Vector3, size: number): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const uniforms = { ...shared, uAt: { value: at }, uTilt: { value: 0 }, uSize: { value: size } };
+  const body = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: fairyVertex, fragmentShader: fairyFragment, uniforms, ...additive, side: THREE.DoubleSide }));
+  body.frustumCulled = false;
+  return body;
+}
+
 /** A small fairy that flies ahead along the route, waits, and sheds glittering dust. */
 export class Guide {
   readonly group = new THREE.Group();
   private readonly route = buildRoute();
   private readonly position = v3(0, 2, 0);
   private readonly velocity = v3(0, 0, 0);
-  private readonly body: THREE.Mesh;
+  private readonly body: ReturnType<typeof fairy>;
   private readonly dust: Trail;
   private readonly before = v3(0, 0, 0);
   private here = 0;
 
   constructor(shared: Record<string, THREE.IUniform>) {
-    this.body = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.ShaderMaterial({ vertexShader: fairyVertex, fragmentShader: fairyFragment, uniforms: { ...shared, uAt: { value: this.position }, uTilt: { value: 0 } }, ...additive, side: THREE.DoubleSide }),
-    );
+    this.body = fairy(shared, this.position, 1.05);
     this.dust = new Trail(shared, 110, 2.4, 0.11);
-    this.body.frustumCulled = false;
     this.group.add(this.body, this.dust.points);
   }
 
@@ -82,7 +86,7 @@ export class Guide {
     const pull = goal.sub(this.position);
     this.velocity.addScaledVector(pull, dt * 5.5).multiplyScalar(Math.exp(-dt * 3.1));
     this.position.addScaledVector(this.velocity, dt);
-    (this.body.material as THREE.ShaderMaterial).uniforms.uTilt.value = clamp(this.velocity.length() * 0.06, 0, 0.5);
+    this.body.material.uniforms.uTilt.value = clamp(this.velocity.length() * 0.06, 0, 0.5);
 
     this.dust.shed(time, dt, Math.min(30, 12 + this.velocity.length() * 2), this.before, this.position, 0.16);
     this.before.copy(this.position);

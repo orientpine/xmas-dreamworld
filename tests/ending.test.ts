@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Celebration, tourAt } from "../src/celebration";
 import { CUES } from "../src/cues";
 import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, roadX, terrainHeight, TOWER, TREE } from "../src/layout";
+import { TIERS } from "../src/quality";
 import { Sleigh } from "../src/sleigh";
 
 const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.landing + (i / 899) * (CUES.moon - CUES.landing)));
@@ -89,6 +90,44 @@ test("the writing in the sky fits on wide and on upright screens", () => {
     for (const p of ending.writing()) {
       p.project(lens);
       expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.98);
+    }
+  }
+});
+
+test("the fairy stays in view while she writes, on wide and on upright screens", () => {
+  for (const aspect of [2.16, 16 / 9, 0.46]) {
+    const { ending, begin } = stage();
+    const writer = ending.group.children.find((c) => c instanceof THREE.Mesh && c.material.uniforms.uAt) as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    begin(CUES.writing + 1.4);
+    for (let pose = ending.update(0.1, 1, aspect)!; ending.time < CUES.fireworks - 2.4; pose = ending.update(0.1, 1, aspect)!) {
+      const lens = new THREE.PerspectiveCamera(pose.fov, aspect, 0.1, 1500);
+      lens.position.copy(pose.eye);
+      lens.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+      lens.updateMatrixWorld();
+      const { x, y } = writer.material.uniforms.uAt.value.clone().project(lens);
+      expect(writer.visible).toBe(true);
+      expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.95);
+    }
+    ending.update(3, 1, aspect);
+    expect(writer.visible).toBe(false);
+  }
+});
+
+test("hearts, rings and stars keep their whole outline at every quality", () => {
+  for (const { scenery } of TIERS) {
+    const { ending, begin } = stage();
+    begin(CUES.fireworks);
+    ending.update(0.1, scenery, 1.6);
+    const { geometry } = ending.group.children.find((c) => c instanceof THREE.Points && c.geometry.hasAttribute("aSeed")) as THREE.Points;
+    const seed = geometry.getAttribute("aSeed");
+    const slot = geometry.getAttribute("aSlot");
+    const along: number[][] = [];
+    for (let i = 0; i < Math.min(geometry.drawRange.count, seed.count); i++) if (seed.getW(i) === 0) (along[slot.getX(i)] ??= []).push(seed.getX(i));
+    expect(along.length).toBe(10);
+    for (const places of along) {
+      places.sort((a, b) => a - b);
+      const gaps = places.map((p, i) => (places[i + 1] ?? places[0] + 1) - p);
+      expect(Math.max(...gaps)).toBeLessThan(0.08);
     }
   }
 });

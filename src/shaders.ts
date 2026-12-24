@@ -699,11 +699,12 @@ void main() {
 export const fairyVertex = /* glsl */ `
 uniform vec3 uAt;
 uniform float uTilt;
+uniform float uSize;
 varying vec2 vAt;
 void main() {
   vAt = position.xy * 2.0;
   float s = sin(uTilt), c = cos(uTilt);
-  vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * 1.05;
+  vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * uSize;
   vec4 mv = viewMatrix * vec4(uAt, 1.0);
   mv.xy += q;
   gl_Position = projectionMatrix * mv;
@@ -742,6 +743,8 @@ uniform float uTime;
 uniform float uPixels;
 uniform float uLife;
 uniform float uSize;
+/** Share of the grains that are mint instead of gold. */
+uniform float uMint;
 attribute float aBorn;
 attribute float aSeed;
 varying vec3 vCol;
@@ -759,7 +762,7 @@ void main() {
   // A slow swell: hard sparks this close to the visitor read as flicker.
   float glitter = 0.72 + 0.28 * sin(aSeed * 57.0 + uTime * (1.5 + aSeed * 2.0));
   live *= smoothstep(0.0, 0.12, age) * smoothstep(0.8, 3.0, -mv.z);
-  vCol = mix(vec3(1.0, 0.70, 0.26), vec3(0.45, 1.0, 0.92), step(0.86, aSeed)) * live * glitter * 1.5;
+  vCol = mix(vec3(1.0, 0.70, 0.26), vec3(0.45, 1.0, 0.92), step(1.0 - uMint, aSeed)) * live * glitter * 1.5;
 }
 `;
 
@@ -1018,17 +1021,19 @@ void main() {
 export const inkVertex = /* glsl */ `
 uniform float uTime;
 uniform float uPixels;
-/** Pen position along the text, and overall brightness. */
-uniform vec2 uPen;
+/** Pen position along the text, overall brightness, and the place of the glint that runs through the finished text. */
+uniform vec3 uPen;
 attribute float aAt;
 varying vec3 vCol;
 void main() {
   float wet = uPen.x - aAt;
   vec4 mv = viewMatrix * vec4(position, 1.0);
   gl_Position = wet > 0.0 && uPen.y > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
-  gl_PointSize = clamp(2.6 * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.06);
+  float glint = exp(-pow((aAt - uPen.z) * 5.0, 2.0));
+  gl_PointSize = clamp((2.6 + 1.2 * glint) * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.06);
   float twinkle = 0.8 + 0.2 * sin(uTime * 3.0 + aAt * 900.0);
-  vCol = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.9, 0.7), exp(-wet * 60.0)) * twinkle * uPen.y * (0.75 + 1.6 * exp(-wet * 60.0));
+  float fresh = exp(-wet * 60.0);
+  vCol = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.9, 0.7), max(fresh, 0.8 * glint)) * twinkle * uPen.y * (0.75 + 1.6 * fresh + 0.9 * glint);
 }
 `;
 
