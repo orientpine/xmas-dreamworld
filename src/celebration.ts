@@ -38,16 +38,19 @@ const VOLLEYS = [0, 1, 2, 2.35, 3.5, 4, 4.3, 4.6, 6, 6.5, 7.2, 8, 8.25, 8.5, 8.7
 const TINTS: [number, number, number][] = [[1, 0.42, 0.1], [1, 0.12, 0.2], [0.25, 0.5, 1], [1, 0.7, 0.28], [0.2, 0.9, 0.42], [0.75, 0.25, 1]];
 
 const curve = (...points: [number, number, number][]) => new THREE.CatmullRomCurve3(points.map((p) => v3(...p)), false, "centripetal");
-const BOARDING = curve([-120, 92, -300], [-74, 60, -236], [-38, 31, -186], [-17, 18, -152]);
+/** Comes in along the line on which the tour leaves, so that the passenger feels no jolt. */
+const BOARDING = curve([-120, 96, -300], [-80, 74, -240], [-48, 50, -196], [-19.6, 17.5, -167], [-17, 18, -152]);
 const TOUR = curve(
   [-17, 18, -152], [-12, 21, -122], [-5, 29, -84], [0, 33, -36], [6, 36, 6], [36, 44, 10], [60, 52, -48], [50, 47, -128], [30, 48, -192],
   [58, 86, -246], [74, 108, -304], [38, 74, -368], [10, 57, -404], [58, 50, -440], [72, 64, -510], [38, 88, -592], [-42, 102, -566], [-54, 112, -484], [-62, 124, -410],
 );
 
-/** Point of the sleigh's round flight, from boarding to the cut to the moon. */
+/** Point of the sleigh's round flight, from boarding to the cut to the moon and straight on after it. */
 export function tourAt(t: number): THREE.Vector3 {
   if (t < CUES.ride) return BOARDING.getPointAt(1 - (1 - clamp((t - CUES.ride + 5) / 5)) ** 1.7);
-  const s = clamp((t - CUES.ride) / (CUES.moon - CUES.ride));
+  const length = CUES.moon - CUES.ride;
+  if (t > CUES.moon) return TOUR.getPointAt(1).addScaledVector(TOUR.getTangentAt(1), (TOUR.getLength() / length) * (t - CUES.moon));
+  const s = (t - CUES.ride) / length;
   return TOUR.getPointAt(lerp(s * s, s, smoothstep(0, 0.12, s)));
 }
 
@@ -244,15 +247,16 @@ export class Celebration {
   /** Where the sleigh flies while it takes part; out of sight while others have the stage. */
   course(): Course {
     const { t } = this;
+    // The scene is chosen by the present moment, so that looking ahead never strays onto the next one's path.
     const at = (when: number): THREE.Vector3 => {
-      if (when > CUES.moon - 0.05) {
+      if (t >= CUES.moon) {
         const s = (when - CUES.moon) / (CUES.end - CUES.moon);
         const side = v3(0, 1, 0).cross(this.moon).normalize();
         return v3(SUMMIT.x, SUMMIT.y + 5, SUMMIT.z).addScaledVector(this.moon, 460).addScaledVector(side, lerp(120, -120, s)).add(v3(0, 9 * Math.sin(s * Math.PI) - 5, 0));
       }
-      if (when > CUES.ride - 5) return tourAt(when);
-      if (when > CUES.writing - 2 && when < CUES.fireworks) return this.penAt(when);
-      if (when > CUES.gifts - 0.5 && when < CUES.gifts + 6) {
+      if (t > CUES.ride - 5) return tourAt(when);
+      if (t > CUES.writing - 2 && t < CUES.fireworks) return this.penAt(when);
+      if (t > CUES.gifts - 0.5 && t < CUES.gifts + 6) {
         const s = (when - CUES.gifts + 0.5) / 6.5;
         return v3(lerp(-95, 95, s), 40 + 8 * s, PLAZA.z + 6 - 26 * Math.sin(s * Math.PI));
       }

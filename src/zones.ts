@@ -4,7 +4,7 @@ import { church, cottage, floatingRock, lampPost, lantern, pine, snowman, townho
 import { castle } from "./castle";
 import { gift, grandTree, grandWreath, lightWriting, star } from "./festive";
 import { Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
-import { ASCENT, ascentPoint, BALL, BRIDGE, bridgeHeight, CASTLE, fieldAt, HANGING, iceAt, PLAZA, roadX, SUMMIT, surfaceAt, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
+import { ASCENT, ascentPoint, BALL, BRIDGE, bridgeHeight, CASTLE, fieldAt, FINALE_ISLES, HANGING, iceAt, MEADOW_ISLES, PLAZA, roadX, SUMMIT, surfaceAt, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
 import { noise2 } from "./noise";
 
 export interface Circle { x: number; z: number; r: number }
@@ -183,12 +183,7 @@ function meadow(b: Builder, solids: Circle[], shades: Shade[]): void {
     b.garland(arch, { density: 5, spread: 0.32, leafy: false });
     for (const x of [-4.4, 4.4]) solids.push({ x, z, r: 0.5 });
   }
-  const isles: [number, number, number, number, number][] = [
-    [-15, 7, -186, 1.05, 0.7], [14, 11, -192, 1.15, -0.6], [-26, 17, -204, 1.5, 0.5], [25, 21, -210, 1.35, -0.9],
-    [-11, 25, -214, 1.1, 0.2], [9, 34, -222, 1.35, -0.2], [-38, 31, -222, 1.7, 0.7], [40, 36, -226, 1.8, -0.7],
-    [-23, 42, -236, 1.25, 0.3], [27, 9, -178, 0.9, -1], [-33, 11, -176, 1, 1], [52, 18, -196, 1.4, -1],
-  ];
-  isles.forEach(([x, y, z, s, yaw], i) => {
+  MEADOW_ISLES.forEach(([x, y, z, s, yaw], i) => {
     b.floating(0.5 + b.rnd() * 0.4, i * 1.7, () => {
       b.within(place(x, y, z, yaw, s), () => {
         floatingRock(b, 5.4, 6.5 + b.rnd() * 3);
@@ -406,8 +401,7 @@ function finale(b: Builder, solids: Circle[]): void {
     b.bulb(v3(Math.cos(a) * rr, y + t * h, z + Math.sin(a) * rr), b.pick(WARM), 0.2 + b.rnd() * 0.2, BULB.tree, b.rnd(), 0);
   }
   star(b, 0, y + h + 4, z, 6);
-  const isles: [number, number, number, number][] = [[-44, 8, -532, 2.1], [46, 20, -540, 2.3], [-58, 40, -560, 2.4], [30, -2, -510, 1.5], [-26, -4, -508, 1.4], [62, 48, -575, 2.6]];
-  isles.forEach(([x, iy, iz, s], i) => {
+  FINALE_ISLES.forEach(([x, iy, iz, s], i) => {
     b.floating(0.9, i * 1.3, () => b.within(place(x, iy, iz, -Math.atan2(x, iz + 467) + Math.PI, s), () => {
       floatingRock(b, 5.4, 8);
       b.within(new THREE.Matrix4().makeTranslation(0, 0.2, 0), () => cottage(b, { w: 4.6, d: 5.2, h: 3.3, density: 6, round: i % 2 === 0 }));

@@ -13,6 +13,13 @@ export const TREE = { y: -16, z: -548, h: 98, r: 34 };
 /** Spiral of light that climbs one full turn beside the great tree and ends on the summit isle. */
 export const ASCENT = { x: 0, z: -500, r: 26, half: 2, base: 14.4 };
 export const SUMMIT = { x: -6.4, y: 88, z: -473, r: 8.6 };
+/** Drifting isles with a cottage each: x, y, z, scale, and for the meadow the turn. */
+export const MEADOW_ISLES: [number, number, number, number, number][] = [
+  [-15, 7, -186, 1.05, 0.7], [14, 11, -192, 1.15, -0.6], [-26, 17, -204, 1.5, 0.5], [25, 21, -210, 1.35, -0.9],
+  [-11, 25, -214, 1.1, 0.2], [9, 34, -222, 1.35, -0.2], [-38, 31, -222, 1.7, 0.7], [40, 36, -226, 1.8, -0.7],
+  [-23, 42, -236, 1.25, 0.3], [27, 9, -178, 0.9, -1], [-33, 11, -176, 1, 1], [52, 18, -196, 1.4, -1],
+];
+export const FINALE_ISLES: [number, number, number, number][] = [[-44, 8, -532, 2.1], [46, 20, -540, 2.3], [-58, 40, -560, 2.4], [30, -2, -510, 1.5], [-26, -4, -508, 1.4], [62, 48, -575, 2.6]];
 export const SPAWN = { x: 0.8, z: 7 };
 
 export interface Viewpoint {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { Celebration, tourAt } from "../src/celebration";
 import { CUES } from "../src/cues";
-import { ASCENT, CASTLE, terrainHeight, TOWER, TREE } from "../src/layout";
+import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, terrainHeight, TOWER, TREE } from "../src/layout";
 import { Sleigh } from "../src/sleigh";
 
 const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.ride - 5 + (i / 899) * (CUES.moon - CUES.ride + 5)));
@@ -15,6 +15,13 @@ test("the sleigh ride clears the ground and everything tall", () => {
     if (p.y < 88) expect(from(TOWER)).toBeGreaterThan(13);
     if (p.y < TREE.y + TREE.h + 6) expect(from({ x: 0, z: TREE.z })).toBeGreaterThan(TREE.r + 5);
     if (p.y < 100) expect(Math.abs(from(ASCENT) - ASCENT.r)).toBeGreaterThan(8);
+  }
+});
+
+test("the sleigh passes every floating house at a distance", () => {
+  for (const [x, y, z, s] of [...MEADOW_ISLES, ...FINALE_ISLES]) {
+    const house = new THREE.Vector3(x, y + 3 * s, z);
+    for (const p of flight) expect(p.distanceTo(house) - 8 * s).toBeGreaterThan(3);
   }
 });
 
@@ -50,4 +57,21 @@ test("the passenger rides with the sleigh of the same moment, clear of the groun
     expect(eye.distanceTo(sleigh.seat(ending.course()))).toBeLessThan(0.01);
     expect(eye.y - terrainHeight(eye.x, eye.z)).toBeGreaterThan(9);
   }
+});
+
+test("the view glides through the whole ending, with one cut to the moon", () => {
+  const { ending, sleigh, begin } = stage();
+  begin(0);
+  const dt = 1 / 60;
+  let last = ending.update(dt, 1)!;
+  let steepest = { move: 0, turn: 0, at: 0 };
+  for (let pose = ending.update(dt, 1); pose; last = pose, pose = ending.update(dt, 1)) {
+    sleigh.update(ending.time, dt, pose.eye, ending.course());
+    if (Math.abs(ending.time - CUES.moon) < dt * 1.5) continue;
+    const move = pose.eye.distanceTo(last.eye);
+    const turn = Math.hypot(Math.atan2(Math.sin(pose.yaw - last.yaw), Math.cos(pose.yaw - last.yaw)), pose.pitch - last.pitch);
+    if (move > steepest.move || turn > steepest.turn) steepest = { move: Math.max(move, steepest.move), turn: Math.max(turn, steepest.turn), at: ending.time };
+  }
+  expect(steepest.move).toBeLessThan(1.6);
+  expect(steepest.turn).toBeLessThan(0.05);
 });
