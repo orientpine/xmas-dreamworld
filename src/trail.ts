@@ -11,7 +11,7 @@ export class Trail {
   private due = 0;
 
   /** `life` in seconds, `size` in metres. */
-  constructor(shared: Record<string, THREE.IUniform>, private readonly count: number, life: number, size: number) {
+  constructor(shared: Record<string, THREE.IUniform>, private readonly count: number, life: number, size: number, mint = 0.14) {
     this.at = new Float32Array(count * 3);
     this.born = new Float32Array(count).fill(-999);
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.at, 3));
@@ -20,7 +20,7 @@ export class Trail {
     this.points = new THREE.Points(
       this.geometry,
       new THREE.ShaderMaterial({
-        vertexShader: dustVertex, fragmentShader: dustFragment, uniforms: { ...shared, uLife: { value: life }, uSize: { value: size } },
+        vertexShader: dustVertex, fragmentShader: dustFragment, uniforms: { ...shared, uLife: { value: life }, uSize: { value: size }, uMint: { value: mint } },
         transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       }),
     );

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Celebration, tourAt } from "../src/celebration";
 import { CUES } from "../src/cues";
 import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, roadX, terrainHeight, TOWER, TREE } from "../src/layout";
+import { TIERS } from "../src/quality";
 import { Sleigh } from "../src/sleigh";
 
 const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.landing + (i / 899) * (CUES.moon - CUES.landing)));
@@ -89,6 +90,53 @@ test("the writing in the sky fits on wide and on upright screens", () => {
     for (const p of ending.writing()) {
       p.project(lens);
       expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.98);
+    }
+  }
+});
+
+test("the fairy stays in view while she writes, on wide and on upright screens", () => {
+  for (const aspect of [2.16, 16 / 9, 0.46]) {
+    const { ending, begin } = stage();
+    const writer = ending.group.children.find((c) => c instanceof THREE.Mesh && c.material.uniforms.uAt) as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    begin(CUES.writing + 1.4);
+    for (let pose = ending.update(0.1, 1, aspect)!; ending.time < CUES.fireworks - 2.4; pose = ending.update(0.1, 1, aspect)!) {
+      const lens = new THREE.PerspectiveCamera(pose.fov, aspect, 0.1, 1500);
+      lens.position.copy(pose.eye);
+      lens.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+      lens.updateMatrixWorld();
+      expect(writer.visible).toBe(true);
+      const { uAt, uSize } = writer.material.uniforms;
+      // Her wings reach a little over a quarter of the size from her middle; beyond them is only a faint halo.
+      for (const [x, y] of [[-0.28, 0], [0.28, 0], [0, -0.28], [0, 0.28]]) {
+        const edge = new THREE.Vector3(x, y, 0).multiplyScalar(uSize.value).applyQuaternion(lens.quaternion).add(uAt.value).project(lens);
+        expect(Math.max(Math.abs(edge.x), Math.abs(edge.y))).toBeLessThan(1);
+      }
+    }
+    ending.update(3, 1, aspect);
+    expect(writer.visible).toBe(false);
+  }
+});
+
+test("hearts, rings and stars keep their whole outline at every quality", () => {
+  for (const { scenery } of TIERS) {
+    const { ending, begin } = stage();
+    begin(CUES.fireworks);
+    ending.update(0.1, scenery, 1.6);
+    const { geometry } = ending.group.children.find((c) => c instanceof THREE.Points && c.geometry.hasAttribute("aSeed")) as THREE.Points;
+    const seed = geometry.getAttribute("aSeed");
+    const slot = geometry.getAttribute("aSlot");
+    // The other sparks fill the inside: see the shader's hearts and stars, and its rings.
+    for (const outline of [(dice: number) => dice >= 0.25, (dice: number) => dice < 0.7]) {
+      const along: number[][] = [];
+      for (let i = 0; i < Math.min(geometry.drawRange.count, seed.count); i++) {
+        if (seed.getW(i) === 0 && outline(seed.getZ(i))) (along[slot.getX(i)] ??= []).push(seed.getX(i));
+      }
+      expect(along.length).toBe(10);
+      for (const places of along) {
+        places.sort((a, b) => a - b);
+        const gaps = places.map((p, i) => (places[i + 1] ?? places[0] + 1) - p);
+        expect(Math.max(...gaps)).toBeLessThan(0.1);
+      }
     }
   }
 });

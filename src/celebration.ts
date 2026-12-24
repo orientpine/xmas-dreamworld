@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Builder, v3 } from "./builder";
 import { CUES } from "./cues";
 import { gift, handwriting } from "./festive";
+import { fairy } from "./guide";
 import { CASTLE, PLAZA, SUMMIT, terrainHeight } from "./layout";
 import { clamp, lerp, rng, smoothstep } from "./noise";
 import * as glsl from "./shaders";
@@ -31,7 +32,9 @@ const RISE = 0.95;
 const GIFTS = 16;
 const TREETOP = v3(PLAZA.x, 23.4, PLAZA.z);
 const LETTERS = 12;
-const PEN = { from: CUES.writing + 1.4, to: CUES.writing + 13.4 };
+const PEN = { from: CUES.writing + 1.4, to: CUES.writing + 12.2 };
+/** The finished writing glints once, then fades as the camera turns to the fireworks. */
+const DRY = CUES.fireworks + 0.3;
 /** Far below the ground, while others have the stage. */
 const AWAY = v3(0, -400, 0);
 
@@ -49,13 +52,14 @@ const volley = (at: number, form: number, x: number, y: number, tint: Tint, hear
 /** One kind after another on the beat of the carol; then, with the second verse, all of them. Seconds of the burst after the scene begins. */
 const VOLLEYS: Volley[] = [
   volley(3.8, FORM.flower, 4, 88, GOLD, ROSE, 47),
-  volley(5.7, FORM.ring, -34, 80, BLUE, PEARL, 35), volley(6.35, FORM.ring, 34, 92, LILAC, GOLD, 35),
-  volley(7.6, FORM.willow, -18, 98, GOLD, GOLD, 42), volley(8.25, FORM.willow, 26, 94, GOLD, GOLD, 39),
-  volley(9.5, FORM.heart, 0, 82, ROSE, [1, 0.45, 0.6], 35),
+  // The slow willows come first, so that their embers are gone when the heart opens.
+  volley(5.7, FORM.willow, -18, 98, GOLD, GOLD, 42), volley(6.35, FORM.willow, 26, 94, GOLD, GOLD, 39),
+  volley(7.6, FORM.ring, -34, 80, BLUE, PEARL, 35), volley(8, FORM.ring, 34, 92, LILAC, GOLD, 35),
+  volley(9.5, FORM.heart, 0, 92, ROSE, [1, 0.45, 0.6], 35),
   volley(11.4, FORM.star, -4, 84, GOLD, PEARL, 39),
   volley(13.3, FORM.twice, -30, 86, MINT, GOLD, 35), volley(13.95, FORM.twice, 32, 90, ROSE, BLUE, 35),
   volley(15.2, FORM.flower, -44, 80, LILAC, PEARL, 39), volley(15.5, FORM.flower, 0, 100, ROSE, GOLD, 49), volley(15.8, FORM.flower, 44, 82, BLUE, PEARL, 39),
-  volley(16.6, FORM.ring, -24, 98, GOLD, ROSE, 33), volley(16.9, FORM.heart, 26, 90, ROSE, PEARL, 26),
+  volley(16.6, FORM.ring, -36, 98, GOLD, ROSE, 33), volley(16.9, FORM.heart, 26, 90, ROSE, PEARL, 26),
   volley(17.6, FORM.twice, 0, 88, GOLD, MINT, 44), volley(17.9, FORM.flower, -48, 92, MINT, GOLD, 36), volley(18.2, FORM.flower, 48, 94, LILAC, ROSE, 36),
   volley(19, FORM.falls, 0, 100, GOLD, PEARL, 69), volley(19.1, FORM.willow, -34, 108, GOLD, GOLD, 44), volley(19.2, FORM.willow, 34, 108, GOLD, GOLD, 44),
 ];
@@ -123,7 +127,9 @@ export class Celebration {
   private start?: { eye: THREE.Vector3; yaw: number; pitch: number; fov: number };
   private leaving = Infinity;
   private readonly text = skyText();
-  private readonly pen = new THREE.Vector2(0, 0);
+  private readonly pen = v3(0, 0, -1);
+  private readonly writer: ReturnType<typeof fairy>;
+  private readonly dust: Trail;
   private readonly shells = Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, -99));
   private readonly tints = Array.from({ length: SLOTS }, () => new THREE.Vector4(1, 1, 1, RISE));
   /** Second colour and shape of each burst, and how far it reaches. */
@@ -156,10 +162,11 @@ export class Celebration {
     const sharp = glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;").replace("varying float vPx;", "const float vPx = 99.0;");
     const seeds: number[] = [];
     const slots: number[] = [];
-    // Slots take turns, so that drawing fewer points thins every burst alike.
+    // Slots take turns, so that drawing fewer points thins every burst alike. Irrational steps spread any
+    // number of comets over the whole outline, and the choice of those inside it, so a thinned heart stays whole.
     for (let k = 0; k < COMETS; k++) {
       for (let slot = 0; slot < SLOTS; slot++) {
-        const comet = [(k + rnd()) / COMETS, rnd(), rnd()];
+        const comet = [(k * 0.618034 + rnd() / COMETS) % 1, rnd(), (k * 0.56984 + rnd() / COMETS) % 1];
         for (let tail = 0; tail < TAIL; tail++) {
           seeds.push(...comet, tail);
           slots.push(slot);
@@ -170,7 +177,9 @@ export class Celebration {
     this.ink = points({ position: [this.text.ink, 3], aAt: [this.text.marks, 1] }, glsl.inkVertex, sharp, { uPen: { value: this.pen } });
     this.shards = points({ position: [Array(24).fill(0), 3], aSize: [Array(8).fill(0), 1] }, glsl.shardVertex, glsl.shardFragment, {});
     this.glitter = new Trail(shared, 700, 1.5, 0.3);
-    this.group.add(this.glitter.points);
+    this.writer = fairy(shared, v3(0, 0, 0), 0);
+    this.dust = new Trail(shared, 280, 1.9, 1.7, 0);
+    this.group.add(this.glitter.points, this.writer, this.dust.points);
 
     const paper = new THREE.ShaderMaterial({ vertexShader: glsl.worldVertex, fragmentShader: glsl.worldFragment, uniforms: shared, side: THREE.DoubleSide, defines: { SCATTER: "" } });
     this.presents = [7, 9, 14].map((seed) => {
@@ -198,10 +207,12 @@ export class Celebration {
     };
     // With reduced motion one still view over the tree and the street shows it all.
     const still: Shot = { at: 0, ease: 0, fov: 66, eye: () => orbit(CUES.wave + 6), look: () => v3(4, 4, -96) };
+    /** Nearer to the fairy while she writes, and back again to see all of it. */
+    const near = (t: number) => smoothstep(PEN.from - 0.6, PEN.from + 3.6, t) * (1 - smoothstep(PEN.to - 4, PEN.to + 0.2, t));
     this.shots = brief ? [still] : [
       { at: 0, ease: 5.8, fov: 62, eye: front, look: () => v3(0, 12.5, PLAZA.z) },
       { at: CUES.wave - 4.6, ease: 2, fov: 66, eye: orbit, look: (t) => v3(4 * round(t), lerp(12.5, 4, round(t)), lerp(PLAZA.z, -96, round(t))) },
-      { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 60, back: v3(0, 3, -40), eye: () => v3(-12, 20, -122), look: () => v3(-1, 66, -18) },
+      { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 71, back: v3(0, 3, -40), eye: (t) => v3(-12, 20, -122).lerp(v3(-8, 34, -96), near(t)), look: (t) => v3(-1, 66, -18).lerp(this.drift(t), 0.4 * near(t)) },
       { at: CUES.fireworks - 0.6, ease: 4, fov: 68, half: 58, back: v3(0, 3, -40), eye: (t) => v3(-13, 18 + (t - CUES.fireworks) * 0.1, -125), look: () => v3(0, 68, -20) },
       { at: CUES.gifts - 1.6, ease: 4.6, fov: 66, eye: () => v3(-13, 5.5, -164), look: () => v3(-2, 12.5, -139) },
       { at: CUES.landing + 0.4, ease: 4.6, fov: 68, eye: () => v3(-18.5, 18, -170), look: () => v3(-12, 15, -140) },
@@ -257,13 +268,14 @@ export class Celebration {
     const time: number = this.shared.uTime.value;
     this.shared.uGrand.value.set(smoothstep(CUES.lit, CUES.lit + 3.4, t) * 1.1 - 0.05, smoothstep(0, 1.2, t));
     this.shared.uWave.value.set(t - CUES.wave, 1 - smoothstep(CUES.writing - 2, CUES.writing + 0.2, t));
-    this.pen.set(clamp((t - PEN.from) / (PEN.to - PEN.from)) * 1.001, 1 - smoothstep(CUES.fireworks - 1.6, CUES.fireworks - 0.2, t));
-    this.ink.visible = t > PEN.from && t < CUES.fireworks;
+    this.pen.set(clamp((t - PEN.from) / (PEN.to - PEN.from)) * 1.001, 1 - smoothstep(DRY - 1.3, DRY, t), lerp(-0.6, 1.6, clamp((t - PEN.to) / 2)));
+    this.ink.visible = t > PEN.from && t < DRY;
     this.fire(time, dt, share);
     this.rain(time, dt);
 
     const pose = t < CUES.moon ? this.direct(start, aspect) : this.moonrise();
     this.flyStars(time, dt, pose);
+    this.write(time, dt, pose);
     pose.fade *= smoothstep(0, 0.6, Math.min(end, this.leaving) - t);
     return pose;
   }
@@ -315,28 +327,55 @@ export class Celebration {
         return v3(SUMMIT.x, SUMMIT.y + 5, SUMMIT.z).addScaledVector(this.moon, 460).addScaledVector(side, lerp(120, -120, s)).add(v3(0, 9 * Math.sin(s * Math.PI) - 5, 0));
       }
       if (t > CUES.landing) return tourAt(when);
-      if (t > CUES.writing - 2 && t < CUES.fireworks) return this.penAt(when);
       if (t > CUES.gifts - 0.5 && t < CUES.gifts + 6) {
         const s = (when - CUES.gifts + 0.5) / 6.5;
         return v3(lerp(-95, 95, s), 44 + 6 * s, PLAZA.z + 34 - 12 * Math.sin(s * Math.PI));
       }
       return AWAY.clone();
     };
-    const writing = t < CUES.fireworks;
     const here = at(t);
-    const step = writing ? 0.32 : 0.12;
-    const ahead = at(t + step).sub(here).normalize();
-    const later = writing ? ahead : at(t + 0.9).sub(at(t + 0.6)).normalize();
+    const ahead = at(t + 0.12).sub(here).normalize();
+    const later = at(t + 0.9).sub(at(t + 0.6)).normalize();
     if (ahead.lengthSq() < 0.5) ahead.set(0, 0, 1);
-    return { at: here, ahead, later, scale: writing ? 0.62 : t > CUES.moon ? 3 : 1.9 };
+    return { at: here, ahead, later, scale: t > CUES.moon ? 3 : 1.9 };
+  }
+
+  /** The fairy rises from the town, writes, watches the glint pass and flies off. */
+  private write(time: number, dt: number, { eye }: Pose): void {
+    const { t } = this;
+    const { uAt, uSize, uTilt } = this.writer.material.uniforms;
+    this.writer.visible = t > CUES.writing - 2 && t < CUES.fireworks;
+    this.dust.points.visible = t > CUES.writing - 2 && t < CUES.fireworks + 2.5;
+    if (!this.writer.visible) return;
+    const tip = this.penAt(t);
+    // As large to the eye near the roofs as high up in the sky; upright screens stand further back.
+    const size = 0.25 * Math.min(110, tip.distanceTo(eye)) * smoothstep(CUES.writing - 2, CUES.writing - 1, t);
+    uSize.value = size;
+    uTilt.value = clamp((this.drift(t + 0.3).x - this.drift(t - 0.3).x) * 0.03, -0.4, 0.4);
+    this.dust.shed(time, dt, 110, this.penAt(t - dt), tip, 3);
+    // The tip of her wand, not she herself, is on the line.
+    uAt.value.copy(tip).add(v3(-0.14 * size, 0.16 * size + Math.sin(t * 2.4) * 0.6, -1));
+  }
+
+  /** Where the writing has got to, without the ups and downs of the letters. */
+  private drift(when: number): THREE.Vector3 {
+    const mean = v3(0, 0, 0);
+    for (let i = -4; i <= 4; i++) mean.addScaledVector(this.penAt(when + i * 0.35), 1 / 9);
+    return mean;
   }
 
   private penAt(when: number): THREE.Vector3 {
     const { path } = this.text;
-    if (when < PEN.from) return v3(110, 104, -60).lerp(path[0].p, smoothstep(CUES.writing - 2, PEN.from, when));
-    if (when > PEN.to) return path[path.length - 1].p.clone().lerp(v3(-190, 150, 30), ((when - PEN.to) / (CUES.fireworks - PEN.to)) ** 1.5);
+    if (when < PEN.from) return v3(8, 8, -98).lerp(path[0].p, smoothstep(CUES.writing - 2, PEN.from, when));
+    if (when > PEN.to) return path[path.length - 1].p.clone().lerp(v3(-190, 150, 30), clamp((when - PEN.to - 1) / (CUES.fireworks - PEN.to - 1)) ** 2);
     const at = (when - PEN.from) / (PEN.to - PEN.from);
-    const i = Math.max(1, path.findIndex((e) => e.at >= at));
+    // Asked for dozens of times a frame, so the place is found by halving.
+    let i = 1;
+    for (let end = path.length - 1; i < end;) {
+      const mid = (i + end) >> 1;
+      if (path[mid].at >= at) end = mid;
+      else i = mid + 1;
+    }
     const [a, b] = [path[i - 1], path[i]];
     return a.p.clone().lerp(b.p, clamp((at - a.at) / Math.max(1e-6, b.at - a.at)));
   }
