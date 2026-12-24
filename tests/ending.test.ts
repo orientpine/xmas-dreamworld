@@ -104,9 +104,13 @@ test("the fairy stays in view while she writes, on wide and on upright screens",
       lens.position.copy(pose.eye);
       lens.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
       lens.updateMatrixWorld();
-      const { x, y } = writer.material.uniforms.uAt.value.clone().project(lens);
       expect(writer.visible).toBe(true);
-      expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.95);
+      const { uAt, uSize } = writer.material.uniforms;
+      // Her wings reach a little over a quarter of the size from her middle; beyond them is only a faint halo.
+      for (const [x, y] of [[-0.28, 0], [0.28, 0], [0, -0.28], [0, 0.28]]) {
+        const edge = new THREE.Vector3(x, y, 0).multiplyScalar(uSize.value).applyQuaternion(lens.quaternion).add(uAt.value).project(lens);
+        expect(Math.max(Math.abs(edge.x), Math.abs(edge.y))).toBeLessThan(1);
+      }
     }
     ending.update(3, 1, aspect);
     expect(writer.visible).toBe(false);
@@ -121,13 +125,18 @@ test("hearts, rings and stars keep their whole outline at every quality", () => 
     const { geometry } = ending.group.children.find((c) => c instanceof THREE.Points && c.geometry.hasAttribute("aSeed")) as THREE.Points;
     const seed = geometry.getAttribute("aSeed");
     const slot = geometry.getAttribute("aSlot");
-    const along: number[][] = [];
-    for (let i = 0; i < Math.min(geometry.drawRange.count, seed.count); i++) if (seed.getW(i) === 0) (along[slot.getX(i)] ??= []).push(seed.getX(i));
-    expect(along.length).toBe(10);
-    for (const places of along) {
-      places.sort((a, b) => a - b);
-      const gaps = places.map((p, i) => (places[i + 1] ?? places[0] + 1) - p);
-      expect(Math.max(...gaps)).toBeLessThan(0.08);
+    // The other sparks fill the inside: see the shader's hearts and stars, and its rings.
+    for (const outline of [(dice: number) => dice >= 0.25, (dice: number) => dice < 0.7]) {
+      const along: number[][] = [];
+      for (let i = 0; i < Math.min(geometry.drawRange.count, seed.count); i++) {
+        if (seed.getW(i) === 0 && outline(seed.getZ(i))) (along[slot.getX(i)] ??= []).push(seed.getX(i));
+      }
+      expect(along.length).toBe(10);
+      for (const places of along) {
+        places.sort((a, b) => a - b);
+        const gaps = places.map((p, i) => (places[i + 1] ?? places[0] + 1) - p);
+        expect(Math.max(...gaps)).toBeLessThan(0.1);
+      }
     }
   }
 });

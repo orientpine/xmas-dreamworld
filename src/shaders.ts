@@ -1029,7 +1029,8 @@ void main() {
   float wet = uPen.x - aAt;
   vec4 mv = viewMatrix * vec4(position, 1.0);
   gl_Position = wet > 0.0 && uPen.y > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
-  float glint = exp(-pow((aAt - uPen.z) * 5.0, 2.0));
+  float off = (aAt - uPen.z) * 5.0;
+  float glint = exp(-off * off);
   gl_PointSize = clamp((2.6 + 1.2 * glint) * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.06);
   float twinkle = 0.8 + 0.2 * sin(uTime * 3.0 + aAt * 900.0);
   float fresh = exp(-wet * 60.0);

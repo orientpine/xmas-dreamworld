@@ -162,11 +162,11 @@ export class Celebration {
     const sharp = glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;").replace("varying float vPx;", "const float vPx = 99.0;");
     const seeds: number[] = [];
     const slots: number[] = [];
-    // Slots take turns, so that drawing fewer points thins every burst alike; and golden-ratio steps
-    // spread any number of comets over the whole outline, so that a heart stays whole when thinned.
+    // Slots take turns, so that drawing fewer points thins every burst alike. Irrational steps spread any
+    // number of comets over the whole outline, and the choice of those inside it, so a thinned heart stays whole.
     for (let k = 0; k < COMETS; k++) {
       for (let slot = 0; slot < SLOTS; slot++) {
-        const comet = [(k * 0.618034 + rnd() / COMETS) % 1, rnd(), rnd()];
+        const comet = [(k * 0.618034 + rnd() / COMETS) % 1, rnd(), (k * 0.56984 + rnd() / COMETS) % 1];
         for (let tail = 0; tail < TAIL; tail++) {
           seeds.push(...comet, tail);
           slots.push(slot);
@@ -212,7 +212,7 @@ export class Celebration {
     this.shots = brief ? [still] : [
       { at: 0, ease: 5.8, fov: 62, eye: front, look: () => v3(0, 12.5, PLAZA.z) },
       { at: CUES.wave - 4.6, ease: 2, fov: 66, eye: orbit, look: (t) => v3(4 * round(t), lerp(12.5, 4, round(t)), lerp(PLAZA.z, -96, round(t))) },
-      { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 68, back: v3(0, 3, -40), eye: (t) => v3(-12, 20, -122).lerp(v3(-8, 34, -96), near(t)), look: (t) => v3(-1, 66, -18).lerp(this.drift(t), 0.4 * near(t)) },
+      { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 71, back: v3(0, 3, -40), eye: (t) => v3(-12, 20, -122).lerp(v3(-8, 34, -96), near(t)), look: (t) => v3(-1, 66, -18).lerp(this.drift(t), 0.4 * near(t)) },
       { at: CUES.fireworks - 0.6, ease: 4, fov: 68, half: 58, back: v3(0, 3, -40), eye: (t) => v3(-13, 18 + (t - CUES.fireworks) * 0.1, -125), look: () => v3(0, 68, -20) },
       { at: CUES.gifts - 1.6, ease: 4.6, fov: 66, eye: () => v3(-13, 5.5, -164), look: () => v3(-2, 12.5, -139) },
       { at: CUES.landing + 0.4, ease: 4.6, fov: 68, eye: () => v3(-18.5, 18, -170), look: () => v3(-12, 15, -140) },
