@@ -313,6 +313,23 @@ function hanging(b: Builder): void {
 }
 
 function ornament(b: Builder, solids: Circle[], shades: Shade[]): void {
+  // Trees, presents and snowmen line the way up to the glass.
+  for (const s of [-1, 1]) {
+    for (const [x, z, h, colors] of [[5.4, -362.6, 2.6, PARTY], [8.6, -360.4, 3.4, WARM], [12.6, -362.8, 4.2, ICY], [16.8, -361, 3.6, PARTY], [21, -364.5, 4.4, WARM]] as [number, number, number, RGB[]][]) {
+      const y = terrainHeight(s * x, z);
+      pine(b, s * x, y - 0.1, z, h, 90, colors);
+      solids.push({ x: s * x, z, r: h * 0.22 });
+      shades.push({ x: s * x, z, r: h * 0.2, h });
+      for (const [dx, dz, size] of [[-1.1, 0.9, 0.6], [0.2, 1.3, 0.8], [1.2, 0.7, 0.5]]) gift(b, s * x + dx, terrainHeight(s * x + dx, z + dz) - 0.05, z + dz, size, b.rnd() * 3);
+    }
+    for (const [x, z, h] of [[3.7, -361.2, 1.3], [4.4, -364.2, 1.6], [7.2, -363.6, 1.8], [10.4, -364, 2.1]]) {
+      pine(b, s * x, terrainHeight(s * x, z) - 0.06, z, h, 44, h > 1.7 ? WARM : PARTY);
+      solids.push({ x: s * x, z, r: h * 0.2 });
+    }
+    const man = { x: s * 6.6, z: -359.4 };
+    snowman(b, man.x, terrainHeight(man.x, man.z) - 0.05, man.z, 0.85, -s * 0.5);
+    solids.push({ ...man, r: 0.55 });
+  }
   pine(b, 0, 0.1, BALL.z, 12.5, 620);
   solids.push({ x: 0, z: BALL.z, r: 3.3 });
   const rings: [number, number, number][] = [[8.2, 12, 0.34], [12.2, 17, 0.42], [16.4, 21, 0.52]];

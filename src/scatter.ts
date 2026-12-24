@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { valleyPoint } from "./backdrop";
 import type { LightField } from "./bake";
 import { Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
-import { BALL, fieldAt, LAKE, PLAZA, roadX, terrainHeight, wetAt } from "./layout";
+import { ASCENT, BALL, fieldAt, LAKE, PLAZA, roadX, terrainHeight, VIEWPOINTS, wetAt } from "./layout";
 import { noise2, rng } from "./noise";
 import { surface } from "./world";
+import type { Circle } from "./zones";
 
 /** One thing standing on the slopes; `h` is its height, `tone` varies its look. */
 interface Item { x: number; y: number; z: number; yaw: number; s: number; h: number }
@@ -40,7 +41,7 @@ export class Scenery {
   readonly far: Item[] = [];
   readonly houses: Item[] = [];
 
-  constructor(b: Builder) {
+  constructor(b: Builder, solids: Circle[]) {
     const rnd = b.rnd;
     const CELL = 3.9;
     for (let gz = 88; gz > -512; gz -= CELL) {
@@ -50,9 +51,10 @@ export class Scenery {
         if (!free(x, z, 0)) continue;
         const wood = noise2(x * 0.034 + 3, z * 0.034) * 0.7 + noise2(x * 0.11, z * 0.11 + 6) * 0.3;
         if (wood < 0.44 && rnd() < 0.24 && free(x, z, 4) && !this.houses.some((o) => Math.hypot(o.x - x, o.z - z) < 7.5)) this.house(b, x, z);
-        else if (rnd() < (wood > 0.46 ? 0.9 : 0.3)) this.tree(b, x, z, wood);
+        else if (rnd() < (wood > 0.46 ? 0.97 : 0.8)) this.tree(b, x, z, wood);
       }
     }
+    this.thicket(b, solids);
     // The eastern plain: groves and hamlets thin out towards the open snowfield.
     for (let gz = -180; gz > -640; gz -= 5.4) {
       for (let gx = 58; gx < 330; gx += 5.4) {
@@ -69,6 +71,39 @@ export class Scenery {
       const p = valleyPoint(rnd() * Math.PI * 2, rnd());
       if (noise2(p.x * 0.017, p.z * 0.017) < 0.42 + rnd() * 0.16 || p.y < -14) continue;
       this.far.push({ ...p, y: p.y - 0.4, yaw: rnd() * 6, s: 0.9 + rnd() * 0.9, h: 9 });
+    }
+  }
+
+  /** Clumps of young firs that fill the open snow beside the path. */
+  private thicket(b: Builder, solids: Circle[]): void {
+    const taken = [...solids];
+    const STEP = 2.1;
+    for (let gz = -160; gz > -482; gz -= STEP) {
+      if (gz < -214 && gz > -344) continue;
+      for (let gx = -30; gx < 96; gx += STEP) {
+        const x = gx + b.rnd() * STEP;
+        const z = gz - b.rnd() * STEP;
+        const field = x > 14 && z < -424;
+        const lane = field ? Math.abs(z + 444.5 + (x - 21) * 0.1) - 1.2 : Math.abs(x) - (z < -424 ? 1.6 : 0);
+        if (lane < 4 || (!field && Math.abs(x) > 29) || wetAt(x, z) > 0.01) continue;
+        if (Math.hypot(x, z - BALL.z) < BALL.r + 2.5 || Math.abs(Math.hypot(x - ASCENT.x, z - ASCENT.z) - ASCENT.r) < 4.5 || z < -478) continue;
+        if (VIEWPOINTS.some((v) => Math.hypot(v.x - x, v.z - z) < 4)) continue;
+        const clump = noise2(x * 0.16 + 11, z * 0.16);
+        if (clump < (field ? 0.36 : 0.26) || b.rnd() > 0.88) continue;
+        const s = 0.15 + b.rnd() * 0.15 + Math.max(0, clump - 0.45) * 0.55;
+        const r = 2.4 * s;
+        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue;
+        this.near.push({ x, y: terrainHeight(x, z) - 0.9 * s, z, yaw: b.rnd() * 6.28, s, h: 9 * s });
+        solids.push({ x, z, r: r * 0.55 });
+        if (b.rnd() > 0.22) continue;
+        const colors = b.pick([WARM, PARTY, ICY]);
+        for (let k = 0; k < 16; k++) {
+          const t = (k + 0.5) / 16;
+          const a = t * 17;
+          const q = r * 1.05 * (1 - t) + 0.05;
+          b.bulb(v3(x + Math.cos(a) * q, terrainHeight(x, z) + 9 * s * (0.06 + t * 0.86), z + Math.sin(a) * q), b.pick(colors), 0.09, BULB.twinkle, b.rnd(), 1);
+        }
+      }
     }
   }
 

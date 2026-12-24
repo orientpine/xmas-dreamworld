@@ -316,7 +316,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
 
   await report("숲과 집을 심는 중");
   const planted = new Builder(4242);
-  const scenery = new Scenery(planted);
+  const scenery = new Scenery(planted, solids);
   builders.push(planted);
   const canopy = scenery.shade(moon);
   const field = new LightField(builders.map((b) => b.lights));
