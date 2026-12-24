@@ -319,8 +319,8 @@ export function floatingRock(b: Builder, r: number, depth: number): void {
   }, [0.07, 0.075, 0.11], MAT.stone);
   b.sheet(26, 6, (u, v) => {
     const a = -u * Math.PI * 2;
-    const rr = edge(u % 1) * 1.05 * (1 - v);
-    return [Math.cos(a) * rr, 0.45 * (1 - (1 - v) ** 6) - 0.35 * (1 - v) ** 12 + 0.12 * noise2(rr * 2 + a, seed), Math.sin(a) * rr];
+    const rr = edge(u % 1) * 1.1 * (1 - v);
+    return [Math.cos(a) * rr, 0.45 * (1 - (1 - v) ** 6) - 0.75 * (1 - v) ** 12 + 0.12 * noise2(rr * 2 + a, seed), Math.sin(a) * rr];
   }, SNOW, MAT.snow);
   for (let i = 0; i < 16; i++) {
     const u = b.rnd();

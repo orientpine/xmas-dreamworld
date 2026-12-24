@@ -5,9 +5,12 @@ export const PLAZA = { x: 0, z: -140, r: 19 };
 export const TOWER = { x: 16, z: -161 };
 export const LAKE = { z: -280, rx: 62, rz: 67 };
 export const BRIDGE = { from: -210, to: -350, height: 14, half: 2.5 };
-export const HANGING = { y: 68, z: -284 };
+export const HANGING = { y: 78, z: -284 };
 export const BALL = { y: 16, z: -392, r: 26 };
 export const TREE = { y: -16, z: -548, h: 98, r: 34 };
+/** Spiral of light that climbs one full turn beside the great tree and ends on the summit isle. */
+export const ASCENT = { x: 0, z: -500, r: 26, half: 2, base: 14.4 };
+export const SUMMIT = { x: -6.4, y: 88, z: -473, r: 8.6 };
 export const SPAWN = { x: 0.8, z: 7 };
 
 export interface Viewpoint {
@@ -27,7 +30,8 @@ export const VIEWPOINTS: Viewpoint[] = [
   { name: "거꾸로 매달린 마을", line: "얼음 다리 한가운데에서 위를 올려다보세요", x: 0, z: -262, yaw: 0, pitch: 0.62 },
   { name: "장식볼 속 마을", line: "유리 안으로 그대로 걸어 들어갈 수 있어요", x: 0, z: -357, yaw: 0, pitch: 0.16 },
   { name: "끝없는 설원", line: "마을 밖으로 금빛 구름이 밀려와요", x: 17, z: -446, yaw: -Math.PI / 2 + 0.12, pitch: 0.16 },
-  { name: "빛의 나무", line: "길의 끝, 구름바다 너머를 바라보세요", x: 0, z: -467, yaw: 0, pitch: 0.12 },
+  { name: "빛의 나무", line: "빛의 길을 따라 하늘 위로 올라가 보세요", x: 0, z: -467, yaw: 0, pitch: 0.12 },
+  { name: "꿈의 꼭대기", line: "걸어온 모든 불빛이 발아래 펼쳐져요", x: SUMMIT.x + 1.6, z: SUMMIT.z + 7.3, yaw: 0.3, pitch: 0.12 },
 ];
 
 /** Centre line of the road; it bends gently inside the street. */
@@ -78,7 +82,7 @@ export function terrainHeight(x: number, z: number): number {
     open2 > 0
       ? open2 * ((noise2(x * 0.045 + 9, z * 0.045) - 0.5) * 2.2 + mounds(x * 0.36, z * 0.36) * 0.8 + mounds(x * 0.95, z * 0.95) * 0.34)
       : 0;
-  const cliff = -48 * smoothstep(lerp(-478, -900, smoothstep(38, 90, x)), lerp(-500, -950, smoothstep(38, 90, x)), z + (noise2(x * 0.1, 3) - 0.5) * 12);
+  const cliff = -48 * smoothstep(lerp(-486, -900, smoothstep(38, 90, x)), lerp(-506, -950, smoothstep(38, 90, x)), z + (noise2(x * 0.1, 3) - 0.5) * 12);
   return (1 - wet) * (relief * (1 - inBall) + 0.12 * inBall) + Math.max(hills, behind) + finale + swell + cliff;
 }
 
@@ -90,10 +94,10 @@ export function bridgeHeight(z: number): number {
 /** Half width of the walkable corridor at each z. */
 const WALK: [number, number][] = [
   [14, 7.6], [-112, 7.6], [-122, 14], [-140, 21], [-160, 17], [-176, 24], [-214, 26],
-  [-236, 40], [-280, 54], [-324, 40], [-346, 24], [-372, 26], [-412, 24], [-428, 13], [-474, 11],
+  [-236, 40], [-280, 54], [-324, 40], [-346, 24], [-372, 26], [-412, 24], [-428, 13], [-478, 11],
 ];
 
-export function walkHalf(z: number): number {
+function walkHalf(z: number): number {
   for (let i = 1; i < WALK.length; i++) {
     const [z1, w1] = WALK[i];
     if (z >= z1) {
@@ -105,8 +109,63 @@ export function walkHalf(z: number): number {
 }
 
 /** Eastern limit: the snowfield opens to the right of the last hill. */
-export function walkRight(z: number): number {
+function walkRight(z: number): number {
   return walkHalf(z) + 60 * smoothstep(-426, -440, z);
 }
 
-export const WALK_Z = { max: 12, min: -472 };
+const WALK_Z = { max: 12, min: -476 };
+
+const TURN = Math.PI * 2;
+
+export function ascentPoint(angle: number): { x: number; y: number; z: number } {
+  return { x: ASCENT.x - Math.sin(angle) * ASCENT.r, y: lerp(ASCENT.base, SUMMIT.y, angle / TURN), z: ASCENT.z + Math.cos(angle) * ASCENT.r };
+}
+
+/** Height of the spiral above (x, z) and the distance from its centre line. */
+function ascentAt(x: number, z: number): { y: number; off: number } {
+  const dx = x - ASCENT.x;
+  const dz = z - ASCENT.z;
+  const angle = (Math.atan2(-dx, dz) + TURN) % TURN;
+  return { y: lerp(ASCENT.base, SUMMIT.y, angle / TURN), off: Math.hypot(dx, dz) - ASCENT.r };
+}
+
+const toSummit = (x: number, z: number) => Math.hypot(x - SUMMIT.x, z - SUMMIT.z);
+
+/** Highest surface that can be stepped onto from height y. */
+export function surfaceAt(x: number, z: number, y: number): number {
+  let best = terrainHeight(x, z);
+  const consider = (h: number) => {
+    if (h > best && h <= y + 0.8) best = h;
+  };
+  if (Math.abs(x) < BRIDGE.half + 0.1) consider(bridgeHeight(z));
+  const ramp = ascentAt(x, z);
+  if (Math.abs(ramp.off) < ASCENT.half) consider(ramp.y);
+  if (toSummit(x, z) < SUMMIT.r) consider(SUMMIT.y);
+  return best;
+}
+
+/** Keeps a walker on the path, the bridge, the spiral or the summit. */
+export function confine(p: { x: number; y: number; z: number }, fromX: number): void {
+  const ramp = ascentAt(p.x, p.z);
+  const onRamp = Math.abs(p.y - ramp.y) < 1.4 && Math.abs(ramp.off) < ASCENT.half + 1;
+  const high = p.y > SUMMIT.y - 1.2;
+  if (high || (onRamp && p.y > terrainHeight(p.x, p.z) + 0.7)) {
+    if (high && toSummit(p.x, p.z) < SUMMIT.r - 0.7) return;
+    if (onRamp) {
+      const scale = (ASCENT.r + clamp(ramp.off, 0.5 - ASCENT.half, ASCENT.half - 0.5)) / (ASCENT.r + ramp.off);
+      p.x = ASCENT.x + (p.x - ASCENT.x) * scale;
+      p.z = ASCENT.z + (p.z - ASCENT.z) * scale;
+      return;
+    }
+    const scale = (SUMMIT.r - 0.7) / toSummit(p.x, p.z);
+    p.x = SUMMIT.x + (p.x - SUMMIT.x) * scale;
+    p.z = SUMMIT.z + (p.z - SUMMIT.z) * scale;
+    return;
+  }
+  p.z = clamp(p.z, WALK_Z.min, WALK_Z.max);
+  p.x = clamp(p.x, roadX(p.z) - walkHalf(p.z), roadX(p.z) + walkRight(p.z));
+  const deck = bridgeHeight(p.z);
+  const rail = BRIDGE.half - 0.4;
+  if (deck > 0.5 && p.y > deck - 0.9) p.x = clamp(p.x, -rail, rail);
+  else if (deck > 0.7 && deck < 2.3 && Math.abs(p.x) < BRIDGE.half + 0.5) p.x = Math.sign(fromX || 1) * (BRIDGE.half + 0.5);
+}

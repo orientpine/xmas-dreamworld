@@ -2,16 +2,20 @@ import * as THREE from "three";
 import { type Ground, Sound } from "./audio";
 import { Beanie } from "./beanie";
 import { Controls } from "./controls";
-import { BALL, BRIDGE, bridgeHeight, iceAt, roadX, terrainHeight, TREE, VIEWPOINTS, WALK_Z, walkHalf, walkRight, wetAt } from "./layout";
-import { clamp, noiseTexture, smoothstep } from "./noise";
+import { Guide } from "./guide";
+import { BALL, BRIDGE, bridgeHeight, confine, iceAt, SUMMIT, surfaceAt, TREE, VIEWPOINTS, wetAt } from "./layout";
+import { clamp, lerp, noiseTexture, smoothstep } from "./noise";
 import { Post } from "./post";
 import { Quality, type Tier, TIERS } from "./quality";
 import { skyFragment, skyVertex } from "./shaders";
+import { Sleigh } from "./sleigh";
 import { buildWorld, type Uniforms, type World } from "./world";
 
 const EYE = 1.62;
 const WALK_SPEED = 4.2;
 const RUN_SPEED = 8.6;
+/** Passing this close to a viewpoint counts as having found it. */
+const FIND = 9;
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const canvas = $<HTMLCanvasElement>("#view");
@@ -48,6 +52,7 @@ async function main(): Promise<void> {
     uMeteorHead: { value: new THREE.Vector3(0, 1, 0) },
     uMeteorTail: { value: new THREE.Vector3(0, 1, 0.1) },
     uMeteor: { value: 0 },
+    uReveal: { value: 0 },
   };
 
   const world: World = await buildWorld(shared, moon, (done, label) => {
@@ -60,6 +65,11 @@ async function main(): Promise<void> {
   );
   sky.frustumCulled = false;
   sky.renderOrder = 5;
+  const guide = new Guide(shared);
+  world.unmirrored.add(guide.group);
+  const sleigh = new Sleigh(shared);
+  world.solid.add(sleigh.body);
+  world.lights.add(sleigh.lamps, sleigh.trail);
   const scene = new THREE.Scene().add(world.solid, world.lights, world.unmirrored, sky);
   for (const group of [world.solid, world.lights, world.unmirrored]) group.updateMatrixWorld(true);
 
@@ -69,6 +79,7 @@ async function main(): Promise<void> {
   const post = new Post(renderer);
   let tier: Tier = TIERS[0];
   let height = 1;
+  let lens = 68;
 
   const resize = () => {
     const w = innerWidth;
@@ -80,7 +91,8 @@ async function main(): Promise<void> {
     post.resize(pw, height, tier.samples);
     mirrorTarget.setSize(Math.round(pw * tier.mirror), Math.round(height * tier.mirror));
     camera.aspect = w / h;
-    camera.fov = w < h ? 80 : 68;
+    lens = w < h ? 80 : 68;
+    camera.fov = lens;
     camera.updateProjectionMatrix();
   };
   const forced = params.get("q");
@@ -96,14 +108,99 @@ async function main(): Promise<void> {
   const spot = VIEWPOINTS[clamp(Number(params.get("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
   const feet = new THREE.Vector3(spot.x, 0, spot.z);
   feet.y = surfaceAt(feet.x, feet.z, 99);
-  controls.yaw = spot.yaw;
+  controls.yaw = params.has("yaw") ? Number(params.get("yaw")) : spot.yaw;
   controls.pitch = spot.pitch;
+  guide.gather(feet);
   const speed = new THREE.Vector2();
   const found = new Set<string>();
   let started = false;
+  const list = $("#list");
+  const places = $<HTMLButtonElement>("#places");
+  const openList = (open: boolean) => {
+    list.hidden = !open;
+    places.setAttribute("aria-expanded", String(open));
+  };
+  const placeButtons = VIEWPOINTS.map((v, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = v.name;
+    button.addEventListener("click", () => {
+      openList(false);
+      if (!touch) controls.lock();
+      flyTo(i);
+    });
+    list.append(button);
+    return button;
+  });
+  places.addEventListener("click", () => openList(Boolean(list.hidden)));
+  canvas.addEventListener("pointerdown", () => openList(false));
+  addEventListener("keydown", (e) => {
+    const n = Number(e.key);
+    if (started && !e.ctrlKey && !e.metaKey && n >= 1 && n <= VIEWPOINTS.length) flyTo(n - 1);
+    if (e.key === "Escape") openList(false);
+  });
   let stride = 0;
   let bob = 0;
   let caption = 0;
+
+  const spots = VIEWPOINTS.map((v) => new THREE.Vector3(v.x, surfaceAt(v.x, v.z, 99), v.z));
+
+  /** The climax: from the moon, past the golden clouds, to every light of the way here. */
+  const REVEAL = 13;
+  let reveal: { t: number; yaw: number; pitch: number } | undefined;
+  const openView = () => {
+    controls.stirred = false;
+    const turn = Math.PI * 2;
+    reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch };
+    sound.swell(true);
+    beanie.swell(true);
+    setTimeout(() => {
+      sound.swell(false);
+      beanie.swell(false);
+    }, (REVEAL + 9) * 1000);
+  };
+  const pan = (dt: number) => {
+    if (!reveal) return;
+    reveal.t += dt;
+    if (controls.stirred || reveal.t >= REVEAL) {
+      reveal = undefined;
+      return;
+    }
+    const t = smoothstep(0, 1, reveal.t / REVEAL);
+    controls.yaw = lerp(reveal.yaw, -2.95, t);
+    controls.pitch = lerp(reveal.pitch, -0.24, t) + 0.16 * Math.sin(t * Math.PI);
+  };
+
+  /** Flight to a viewpoint: up over the roofs, along, and down again. */
+  let flight: { t: number; length: number; from: THREE.Vector3; yaw: number; pitch: number; heading: number; to: number } | undefined;
+  const nearestTurn = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  const flyTo = (to: number) => {
+    if (!started || flight) return;
+    const distance = feet.distanceTo(spots[to]);
+    const heading = distance < 4 ? controls.yaw : nearestTurn(controls.yaw, Math.atan2(feet.x - spots[to].x, feet.z - spots[to].z));
+    reveal = undefined;
+    flight = { t: 0, length: calm ? 0.01 : clamp(1.6 + distance / 130, 1.6, 5), from: feet.clone(), yaw: controls.yaw, pitch: controls.pitch, heading, to };
+    speed.set(0, 0);
+  };
+  const fly = (dt: number) => {
+    const f = flight!;
+    f.t = Math.min(1, f.t + dt / f.length);
+    const v = VIEWPOINTS[f.to];
+    const e = smoothstep(0, 1, f.t);
+    const rise = Math.min(46, 6 + f.from.distanceTo(spots[f.to]) * 0.14);
+    feet.lerpVectors(f.from, spots[f.to], e);
+    feet.y += rise * Math.sin(e * Math.PI);
+    const out = smoothstep(0, 0.35, f.t);
+    const home = smoothstep(0.6, 1, f.t);
+    const along = lerp(f.yaw, f.heading, out);
+    controls.yaw = lerp(along, nearestTurn(f.heading, v.yaw), home);
+    controls.pitch = lerp(lerp(f.pitch, -0.2, out), v.pitch, home);
+    if (f.t < 1) return;
+    feet.copy(spots[f.to]);
+    flight = undefined;
+    guide.gather(feet);
+    announce(f.to);
+  };
 
   const announce = (index: number) => {
     const v = VIEWPOINTS[index];
@@ -114,7 +211,9 @@ async function main(): Promise<void> {
     $("#place span").textContent = v.line;
     place.classList.add("on");
     caption = 6;
-    $("#found").textContent = `전망 지점 ${found.size} / ${VIEWPOINTS.length}`;
+    $("#places b").textContent = `${found.size} / ${VIEWPOINTS.length}`;
+    placeButtons[index].classList.add("seen");
+    if (index === VIEWPOINTS.length - 1) openView();
   };
 
   const move = (dt: number) => {
@@ -128,13 +227,9 @@ async function main(): Promise<void> {
 
     const from = feet.clone();
     feet.x += speed.x * dt;
-    feet.z = clamp(feet.z + speed.y * dt, WALK_Z.min, WALK_Z.max);
-    const centre = roadX(feet.z);
-    feet.x = clamp(feet.x, centre - walkHalf(feet.z), centre + walkRight(feet.z));
+    feet.z += speed.y * dt;
+    confine(feet, from.x);
     const deck = bridgeHeight(feet.z);
-    const rail = BRIDGE.half - 0.4;
-    if (deck > 0.5 && from.y > deck - 0.9) feet.x = clamp(feet.x, -rail, rail);
-    else if (deck > 0.7 && deck < 2.3 && Math.abs(feet.x) < BRIDGE.half + 0.5) feet.x = Math.sign(from.x || 1) * (BRIDGE.half + 0.5);
     for (const o of world.solids) {
       const dx = feet.x - o.x;
       const dz = feet.z - o.z;
@@ -158,7 +253,7 @@ async function main(): Promise<void> {
       sound.footstep(ground, input.run);
     }
     VIEWPOINTS.forEach((v, i) => {
-      if (Math.hypot(feet.x - v.x, feet.z - v.z) < 3.2) announce(i);
+      if (Math.hypot(feet.x - v.x, feet.z - v.z) < FIND && Math.abs(feet.y - spots[i].y) < 3) announce(i);
     });
   };
 
@@ -216,7 +311,11 @@ async function main(): Promise<void> {
     const dt = Math.min(real, 0.05);
     time += dt;
     fade = Math.min(1, fade + dt * 0.8);
-    if (started) move(dt);
+    if (flight) fly(dt);
+    else if (started) {
+      pan(dt);
+      move(dt);
+    }
     if (caption > 0 && (caption -= dt) <= 0) place.classList.remove("on");
 
     const sway = started || calm ? 0 : 1;
@@ -225,10 +324,20 @@ async function main(): Promise<void> {
     camera.updateMatrixWorld();
     world.walkPeople(time, dt);
     meteor(dt);
+    sleigh.update(time, dt, camera.position);
+    guide.update(time, dt, feet, flight ? [] : spots.filter((_, i) => !found.has(VIEWPOINTS[i].name)));
+    const high = smoothstep(26, 58, feet.y) * smoothstep(-300, -440, feet.z);
+    shared.uReveal.value = high;
+    shared.uFog.value = lerp(1 / 175, 1 / 520, high);
+    const wide = lens + 11 * high * smoothstep(SUMMIT.r + 6, SUMMIT.r - 2, Math.hypot(feet.x - SUMMIT.x, feet.z - SUMMIT.z));
+    if (Math.abs(wide - camera.fov) > 0.01) {
+      camera.fov += (wide - camera.fov) * (1 - Math.exp(-dt * 0.7));
+      camera.updateProjectionMatrix();
+    }
     shared.uTime.value = time;
-    shared.uAurora.value = 0.25 + 0.75 * smoothstep(-110, -230, feet.z) * (1 - 0.97 * smoothstep(-415, -440, feet.z));
+    shared.uAurora.value = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
 
-    if (feet.z > -432) drawMirror();
+    if (feet.z > -432 || feet.y > 20) drawMirror();
     shared.uEye.value.copy(camera.position);
     shared.uPixels.value = (height / 2) * camera.projectionMatrix.elements[5];
     renderer.setRenderTarget(post.scene);
@@ -275,13 +384,6 @@ async function main(): Promise<void> {
     } else if (started) beanie.play();
   });
   toggle("#steps", (on) => sound.setEffects(on));
-}
-
-/** Highest surface that can be stepped onto from height y. */
-function surfaceAt(x: number, z: number, y: number): number {
-  const land = terrainHeight(x, z);
-  const deck = Math.abs(x) < BRIDGE.half + 0.1 ? bridgeHeight(z) : 0;
-  return deck > land && deck <= y + 0.8 ? deck : land;
 }
 
 main().catch((e: Error) => {

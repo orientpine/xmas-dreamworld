@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { backdrop, castle } from "./backdrop";
 import { church, cottage, floatingRock, lampPost, pine, snowman, townhouse, type TownhouseOptions } from "./buildings";
 import { gift, grandTree, grandWreath, lightWriting, star } from "./festive";
-import { Builder, BULB, ICY, MAT, type RGB, v3, WARM } from "./builder";
-import { BALL, BRIDGE, bridgeHeight, fieldAt, HANGING, iceAt, PLAZA, roadX, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
+import { Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
+import { ASCENT, ascentPoint, BALL, BRIDGE, bridgeHeight, fieldAt, HANGING, iceAt, PLAZA, roadX, SUMMIT, surfaceAt, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
 import { noise2 } from "./noise";
 
 export interface Circle { x: number; z: number; r: number }
@@ -75,7 +76,7 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
     if (k + 1 < posts.length) {
       const n = posts[k + 1];
       b.wire(v3(cx - 5.5, 6.9, z), v3(roadX(n) + 5.5, 6.9, n), 1.5);
-      if (k % 2 === 0) b.wire(v3(cx + 5.5, 6.9, z), v3(roadX(n) - 5.5, 6.9, n), 1.3);
+      if (k % 2 === 0) b.wire(v3(cx + 5.5, 6.9, z), v3(roadX(n) - 5.5, 6.9, n), 1.3, { colors: PARTY, size: 0.17 });
     }
   });
 
@@ -99,18 +100,26 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
 
 /** Dim cottages scattered on the slopes give the distance its depth. */
 function hillside(b: Builder): void {
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 74; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (32 + b.rnd() * 48);
-    const z = 20 - b.rnd() * 205;
+    const lakeside = i >= 46;
+    const x = side * ((lakeside ? 72 : 32) + b.rnd() * (lakeside ? 28 : 48));
+    const z = lakeside ? -190 - b.rnd() * 190 : 20 - b.rnd() * 205;
     const y = terrainHeight(x, z);
     b.within(place(x, y - 0.3, z, (-side * Math.PI) / 2 + (b.rnd() - 0.5), 1 + b.rnd() * 0.6), () => cottage(b, { w: 5, d: 6, h: 3.2, density: 1.6 }));
+  }
+  // Strings of lights wander over the slopes; they are what the summit looks down on.
+  for (let i = 0; i < 2400; i++) {
+    const x = (i % 2 === 0 ? -1 : 1) * (28 + b.rnd() * 74);
+    const z = 20 - b.rnd() * 430;
+    if (iceAt(x, z) > 0 || Math.hypot(x, z - BALL.z) < BALL.r + 2 || Math.abs(noise2(x * 0.05, z * 0.05) - 0.5) > 0.055) continue;
+    b.bulb(v3(x, terrainHeight(x, z) + 1.2, z), b.pick(b.rnd() < 0.25 ? PARTY : WARM), 0.34 + b.rnd() * 0.3, BULB.far, b.rnd(), 0);
   }
   for (let i = 0; i < 90; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const x = side * (25 + b.rnd() * 55);
     const z = 25 - b.rnd() * 240;
-    pine(b, x, terrainHeight(x, z) - 0.2, z, 4 + b.rnd() * 6, b.rnd() < 0.25 ? 40 : 0);
+    pine(b, x, terrainHeight(x, z) - 0.2, z, 4 + b.rnd() * 6, i % 3 === 0 ? 55 : 0, i % 2 === 0 ? PARTY : WARM);
   }
 }
 
@@ -213,7 +222,7 @@ function meadow(b: Builder, solids: Circle[], shades: Shade[]): void {
     const z = -168 - b.rnd() * 48;
     if (iceAt(x, z) > 0.01) continue;
     const h = 3 + b.rnd() * 4;
-    pine(b, x, terrainHeight(x, z) - 0.1, z, h, i % 3 === 0 ? 80 : 0);
+    pine(b, x, terrainHeight(x, z) - 0.1, z, h, i % 3 !== 2 ? 100 : 0, i % 3 === 0 ? PARTY : WARM);
     solids.push({ x, z, r: h * 0.2 });
     shades.push({ x, z, r: h * 0.2, h });
   }
@@ -260,7 +269,7 @@ function lake(b: Builder): void {
     const x = Math.cos(a) * (68 + b.rnd() * 8);
     const z = -280 + Math.sin(a) * (73 + b.rnd() * 8);
     if (Math.abs(x) < 9) continue;
-    pine(b, x, terrainHeight(x, z) - 0.2, z, 5 + b.rnd() * 6, i % 2 === 0 ? 80 : 0, i % 4 === 0 ? ICY : WARM);
+    pine(b, x, terrainHeight(x, z) - 0.2, z, 5 + b.rnd() * 6, 110, [PARTY, WARM, PARTY, ICY][i % 4]);
   }
 }
 
@@ -278,7 +287,7 @@ function hanging(b: Builder): void {
       const a = u * Math.PI * 2;
       const r = R * (1 - v) * (0.92 + 0.16 * noise2(Math.cos(a) * 3 + 8, Math.sin(a) * 3 + 8));
       return [Math.cos(a) * r, -2.6 - 17 * v ** 0.7 * (0.7 + 0.6 * noise2(Math.cos(a) * r * 0.12 + 30, Math.sin(a) * r * 0.12 + 30)), Math.sin(a) * r];
-    }, [0.06, 0.07, 0.12], MAT.stone);
+    }, [0.5, 0.6, 0.9], MAT.snow);
     b.within(place(0, 0, 4, 0, 1.15), () => church(b, 6));
     const roofs = ["hat", "pointed", "round"] as const;
     for (let i = 0; i < 9; i++) {
@@ -303,6 +312,12 @@ function hanging(b: Builder): void {
       b.wire(v3(Math.cos(a) * 13, 6.7, Math.sin(a) * 13), v3(Math.cos(c) * 13, 6.7, Math.sin(c) * 13), 1.2);
     }
   });
+  castle(b, 0, HANGING.y + 15, HANGING.z, 0.95, 0.1);
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const r = 20 + b.rnd() * 14;
+    pine(b, Math.cos(a) * r, HANGING.y + 10.5 - r * 0.12, HANGING.z + Math.sin(a) * r, 5 + b.rnd() * 5, 60, i % 2 ? PARTY : WARM);
+  }
   // Lantern threads fall from the village towards the ice.
   for (let i = 0; i < 26; i++) {
     const a = b.rnd() * Math.PI * 2;
@@ -360,7 +375,7 @@ function ornament(b: Builder, solids: Circle[], shades: Shade[]): void {
     const z = -352 - b.rnd() * 100;
     if (Math.hypot(x, z - BALL.z) < BALL.r + 3 || fieldAt(x, z) > 0) continue;
     const h = 4 + b.rnd() * 5;
-    pine(b, x, terrainHeight(x, z) - 0.2, z, h, i % 2 === 0 ? 90 : 0);
+    pine(b, x, terrainHeight(x, z) - 0.2, z, h, 90, i % 2 === 0 ? PARTY : WARM);
     solids.push({ x, z, r: h * 0.2 });
     shades.push({ x, z, r: h * 0.2, h });
   }
@@ -407,6 +422,31 @@ function finale(b: Builder, solids: Circle[]): void {
   solids.push({ x: -5, z: -469, r: 1.2 });
 }
 
+/** The spiral of light and the isle it leads to. */
+function ascent(b: Builder): void {
+  const steps = 150;
+  const edge = (u: number, side: number, lift = 0) => {
+    // Stops just short of the isle so that the deck slips under its snow.
+    const a = u * Math.PI * 2 * 0.975;
+    const p = ascentPoint(a);
+    return v3(p.x - Math.sin(a) * side, p.y + lift, p.z + Math.cos(a) * side);
+  };
+  const point = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
+  b.sheet(steps, 4, (u, v) => point(edge(u, (v - 0.5) * ASCENT.half * 2)), [0.2, 0.42, 0.72], MAT.ice);
+  b.sheet(steps, 4, (u, v) => point(edge(u, (v - 0.5) * ASCENT.half * 2, -0.12 - 0.7 * Math.sin(v * Math.PI))), [0.16, 0.36, 0.62], MAT.ice);
+  for (const side of [-ASCENT.half, ASCENT.half]) {
+    b.garland(Array.from({ length: steps }, (_, i) => edge(i / (steps - 1), side, 0.08)), { density: 4.5, spread: 0.05, size: 0.15, leafy: false, kind: BULB.chase, colors: [WARM[3], [1, 0.6, 0.26]] });
+    for (let i = 2; i < 30; i++) {
+      const at = edge(i / 31, side);
+      b.rod(at, at.clone().setY(at.y + 1.15), 0.04, [0.3, 0.55, 0.9], MAT.ice);
+      b.bulb(at.clone().setY(at.y + 1.25), i % 2 ? ICY[1] : WARM[3], 0.42, BULB.twinkle, b.rnd(), 0.7);
+    }
+  }
+  b.within(place(SUMMIT.x, SUMMIT.y - 0.42, SUMMIT.z, 0, 1.62), () => floatingRock(b, 5.4, 9));
+  const rim = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return v3(SUMMIT.x + Math.cos(a) * (SUMMIT.r - 0.4), SUMMIT.y + 0.12, SUMMIT.z + Math.sin(a) * (SUMMIT.r - 0.4)); });
+  b.garland(rim, { density: 5, spread: 0.05, size: 0.13, leafy: false, kind: BULB.chase });
+}
+
 /** Leaning iron fence, telegraph poles and a far town on the open snow. */
 function snowfield(b: Builder, solids: Circle[]): void {
   const iron: RGB = [0.012, 0.011, 0.016];
@@ -447,7 +487,7 @@ function markers(b: Builder): void {
   VIEWPOINTS.forEach((p, i) => {
     if (i === 0) return;
     const onBridge = p.z < BRIDGE.from && p.z > BRIDGE.to;
-    const y = onBridge ? bridgeHeight(p.z) : terrainHeight(p.x, p.z);
+    const y = surfaceAt(p.x, p.z, 99);
     for (let k = 0; k < 44; k++) {
       const a = (k / 44) * Math.PI * 2;
       const x = p.x + Math.cos(a) * 1.25;
@@ -459,6 +499,7 @@ function markers(b: Builder): void {
 }
 
 export const ZONES: Zone[] = [
+  { name: "먼 산에 마을을 짓는 중", build: backdrop },
   { name: "전구를 하나씩 거는 중", build: street },
   { name: "언덕에 집을 올리는 중", build: hillside },
   { name: "탑을 하늘까지 감는 중", build: plaza },
@@ -466,5 +507,5 @@ export const ZONES: Zone[] = [
   { name: "호수를 얼리는 중", build: lake },
   { name: "마을을 거꾸로 매다는 중", build: hanging },
   { name: "유리볼에 눈을 채우는 중", build: ornament },
-  { name: "마지막 나무에 불을 켜는 중", build: (b, solids) => { finale(b, solids); snowfield(b, solids); markers(b); } },
+  { name: "마지막 나무에 불을 켜는 중", build: (b, solids) => { finale(b, solids); ascent(b); snowfield(b, solids); markers(b); } },
 ];

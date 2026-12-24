@@ -10,10 +10,10 @@ uniform sampler2D uNoise;
 
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.0);
-  vec3 c = mix(vec3(0.016, 0.040, 0.150), vec3(0.0016, 0.0042, 0.026), pow(h, 0.42));
+  vec3 c = mix(vec3(0.0085, 0.0230, 0.0960), vec3(0.0006, 0.0018, 0.0130), pow(h, 0.42));
   float m = max(dot(d, uMoon), 0.0);
-  c += vec3(0.022, 0.052, 0.150) * pow(m, 5.0);
-  c += vec3(0.070, 0.125, 0.270) * pow(m, 48.0);
+  c += vec3(0.008, 0.022, 0.078) * pow(m, 5.0);
+  c += vec3(0.030, 0.058, 0.150) * pow(m, 60.0);
   float s = max(dot(d, uSun), 0.0);
   c += vec3(0.040, 0.018, 0.070) * pow(s, 3.0) + vec3(0.26, 0.085, 0.045) * pow(s, 30.0);
   return c;
@@ -47,6 +47,9 @@ export const worldVertex = /* glsl */ `
 ${COMMON}
 ${BOB}
 uniform float uMirror;
+#ifdef PLACED
+uniform mat4 uPlace;
+#endif
 attribute vec3 aCol;
 attribute vec3 aGlow;
 attribute vec4 aInfo;
@@ -77,7 +80,13 @@ void main() {
   n = mat3(instanceMatrix) * n;
 #endif
   vRest = p;
+#ifdef PLACED
+  p.y += aInfo.y * sin(uTime * 5.0 + aInfo.z);
+  p = (uPlace * vec4(p, 1.0)).xyz;
+  n = mat3(uPlace) * n;
+#else
   p.y += bobOffset(aInfo.yz);
+#endif
   if (uMirror > 0.5) p.y = max(p.y, 0.0);
   vPos = p;
   vNor = n;
@@ -168,8 +177,19 @@ void main() {
     rim = 0.35;
   }
 
+  if (mat == 10.0) {
+    // Backdrop: moonlit silhouettes under a fixed haze, sinking into valley mist.
+    vec3 d = normalize(vPos - uEye);
+    d.y = max(d.y, 0.02);
+    vec3 lit = alb * (vec3(0.020, 0.036, 0.105) + vec3(0.085, 0.165, 0.420) * max(dot(N, uMoon) + 0.15, 0.0) + vec3(0.80, 0.34, 0.13) * max(dot(N, uSun), 0.0) * 0.55);
+    lit *= 0.6 + 0.8 * texture2D(uNoise, vec2(vRest.x + vRest.z, vRest.y) * 0.011).r;
+    float mist = clamp(vMat.y + 0.45 * exp(-max(vPos.y, 0.0) * 0.045), 0.0, 0.96);
+    gl_FragColor = vec4(mix(lit, skyBase(d) * 1.25, mist), 1.0);
+    return;
+  }
+
   float moon = max((dot(N, uMoon) + moonWrap) / (1.0 + moonWrap), 0.0);
-  vec3 ambient = mix(vec3(0.010, 0.014, 0.045), vec3(0.026, 0.050, 0.150), N.y * 0.5 + 0.5);
+  vec3 ambient = mix(vec3(0.006, 0.009, 0.030), vec3(0.016, 0.032, 0.105), N.y * 0.5 + 0.5);
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
   vec3 gold = vec3(0.95, 0.38, 0.12) * max(dot(N, uSun), 0.0) * sunReach(vPos);
   vec3 c = alb * (ambient + vec3(0.10, 0.19, 0.46) * moon + gold + glow) + emit;
@@ -241,9 +261,9 @@ void main() {
   float snow = clamp(mix(1.0, crust, smoothstep(0.02, 0.35, wet)), 0.0, 1.0);
 
   float moon = max((dot(N, uMoon) + 0.2) / 1.2, 0.0) * vGround.z;
-  vec3 ambient = vec3(0.022, 0.044, 0.135) * (0.55 + 0.45 * vGround.z);
+  vec3 ambient = vec3(0.012, 0.025, 0.088) * (0.55 + 0.45 * vGround.z);
   vec3 warm = vGlow * (0.65 + 0.9 * clamp(N.y - 0.55 + (c1 - 0.5) * 1.3, 0.0, 1.0));
-  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * mix(1.0, 0.70 + 0.40 * crest, field) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.70, 0.60, 0.075) * smoothstep(-0.05, 0.55, dot(N, uSun)) * (0.42 + 0.70 * crest) * field);
+  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * mix(1.0, 0.88 + 0.18 * crest, field) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.70, 0.60, 0.075) * smoothstep(-0.05, 0.55, dot(N, uSun)) * (0.72 + 0.38 * crest) * field);
   float grain = texture2D(uNoise, q * 2.7).b;
   float spark = step(0.988, grain) * step(0.5, fract(grain * 77.0 + dot(V, vec3(9.0, 4.0, 7.0))));
   snowCol += (vec3(0.4, 0.6, 1.0) * 0.4 * moon + vGlow * 1.5) * spark * exp(-dist * 0.08);
@@ -279,9 +299,13 @@ export const bulbVertex = /* glsl */ `
 ${COMMON}
 ${BOB}
 uniform float uPixels;
+uniform float uReveal;
 uniform vec3 uBall;
 uniform vec3 uTree;
 uniform float uMirror;
+#ifdef PLACED
+uniform mat4 uPlace;
+#endif
 attribute vec3 aCol;
 /** size, phase, kind */
 attribute vec3 aInfo;
@@ -305,11 +329,22 @@ void main() {
     p = spin(p, uBall, uTime * (0.05 + 0.08 * phase));
     p.y += sin(uTime * 0.4 + phase * 30.0) * 0.8;
   }
-  if (kind > 2.5) {
+  if (kind > 5.5) pulse = 0.55 + 1.0 * pow(0.5 + 0.5 * sin(phase * 40.0 - uTime * 1.2), 2.0);
+  if (kind > 3.5 && kind < 4.5) {
+    p.y = mod(p.y + uTime * (0.7 + phase * 0.6), 170.0);
+    p.x += sin(uTime * 0.13 + phase * 50.0) * 5.0;
+    pulse *= smoothstep(0.0, 14.0, p.y) * smoothstep(170.0, 130.0, p.y);
+  }
+  if (kind > 2.5 && kind < 3.5) {
     p = spin(p, uTree, uTime * 0.045);
     pulse = 0.6 + 0.8 * pow(0.5 + 0.5 * sin(phase * 34.0 - uTime * 1.3), 2.0);
   }
+#ifdef PLACED
+  p.y += aBob.x * sin(uTime * 5.0 + aBob.y);
+  p = (uPlace * vec4(p, 1.0)).xyz;
+#else
   p.y += bobOffset(aBob);
+#endif
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   // The sprite is wider than the bulb so the halo has room; tiny sprites trade size for brightness.
@@ -318,8 +353,10 @@ void main() {
   float keep = min(1.0, px / shown);
   gl_PointSize = shown;
   float haze = exp(-pow(length(p - uEye) * uFog, 1.35) * 0.55);
+  if (kind > 3.5) haze = max(haze, 0.62);
   float clip = uMirror > 0.5 && p.y < 0.0 ? 0.0 : 1.0;
-  vCol = aCol * pulse * keep * keep * haze * clip;
+  // From the summit the far town may shine brighter than its size allows.
+  vCol = aCol * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
 }
 `;
 
@@ -332,7 +369,7 @@ void main() {
   float fade = 1.0 - d;
   float core = smoothstep(0.34, 0.12, d);
   float halo = fade * fade * exp(-d * 3.6);
-  vec3 c = vCol * vec3(1.0, 0.80, 0.55) * halo * 0.85 + (vCol * 1.7 + vec3(0.30, 0.26, 0.10) * dot(vCol, vec3(0.5))) * core;
+  vec3 c = vCol * vec3(1.0, 0.80, 0.55) * halo * 0.80 + (vCol * 1.8 + vec3(0.30, 0.20, 0.06) * dot(vCol, vec3(0.5))) * core;
   gl_FragColor = vec4(c, 1.0);
 }
 `;
@@ -375,6 +412,8 @@ float cloud(vec2 p) {
   e = max(e, mound(q, vec2(0.170, 0.128), vec2(0.040, 0.034)));
   e = max(e, mound(q, vec2(0.030, 0.034), vec2(0.115, 0.017)));
   e = max(e, mound(q, vec2(0.082, 0.135), vec2(0.050, 0.042)));
+  e = max(e, mound(q, vec2(0.965, 0.112), vec2(0.036, 0.026)));
+  e = max(e, mound(q, vec2(0.058, 0.080), vec2(0.026, 0.018)));
   e = max(e, mound(q, vec2(0.905, 0.075), vec2(0.050, 0.036)));
   e = max(e, mound(q, vec2(0.700, 0.070), vec2(0.085, 0.046)));
   e = max(e, mound(q, vec2(0.500, 0.105), vec2(0.060, 0.045)));
@@ -413,13 +452,13 @@ void main() {
     for (int i = 0; i < AURORA_STEPS; i++) {
       float t = float(i) / float(AURORA_STEPS);
       vec2 p = d.xz / (d.y + 0.22) * (0.75 + t * 0.55);
-      float fold = texture2D(uNoise, p * 0.055 + vec2(uTime * 0.0016, 0.13)).r;
+      float fold = texture2D(uNoise, p * 0.085 + vec2(uTime * 0.0016, 0.13)).r;
       float ray = texture2D(uNoise, vec2(p.x * 0.42 + fold * 1.6 + uTime * 0.004, 0.31)).a;
-      float band = smoothstep(0.075, 0.0, abs(fold - 0.52));
+      float band = smoothstep(0.050, 0.0, abs(fold - 0.52));
       vec3 tint = mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.12, 0.95), smoothstep(0.1, 0.95, t));
-      a += tint * band * (0.35 + 1.3 * smoothstep(0.35, 0.7, ray)) * (1.0 - t) * (1.0 - t);
+      a += tint * band * (0.10 + 1.5 * smoothstep(0.35, 0.75, ray)) * (1.0 - t) * (1.0 - t);
     }
-    c += a / float(AURORA_STEPS) * 1.15 * uAurora * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
+    c += a / float(AURORA_STEPS) * 0.85 * uAurora * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
   }
 
   // Moon disc with soft maria.
@@ -431,7 +470,7 @@ void main() {
   float maria = smoothstep(0.42, 0.62, texture2D(uNoise, mu * 0.13 + 0.42).r) * 0.55 + 0.35 * texture2D(uNoise, mu * 0.45).g;
   vec3 moonCol = vec3(0.70, 0.86, 1.10) * (1.45 - 1.35 * maria) * (1.0 - 0.25 * md * md);
   c = mix(c, moonCol, disc);
-  c += vec3(0.10, 0.18, 0.36) * exp(-max(md - 1.0, 0.0) * 0.75) * (1.0 - disc) * 0.55;
+  c += vec3(0.10, 0.18, 0.36) * exp(-max(md - 1.0, 0.0) * 0.75) * (1.0 - disc) * 0.30;
 
   float s = max(dot(d, uSun), 0.0);
   float sd = length(d - uSun) / 0.034;
@@ -454,9 +493,9 @@ void main() {
       float byMoon = clamp((n - cloud(p + normalize(toMoon + 1e-5) * 0.009)) * 11.0 + 0.28, 0.0, 1.4);
       float bySun = clamp((n - cloud(p + normalize(toSun + 1e-5) * 0.009)) * 11.0 + 0.28, 0.0, 1.4);
       float goldFall = 0.05 + 1.25 * exp(-length(toSun) * 7.5);
-      float moonFall = 0.10 + 1.10 * exp(-length(toMoon) * 13.0);
+      float moonFall = 0.10 + 1.35 * exp(-length(toMoon) * 11.0);
       vec3 shade = mix(vec3(0.010, 0.019, 0.060), vec3(0.050, 0.026, 0.044), clamp(goldFall, 0.0, 1.0));
-      vec3 lit = vec3(0.13, 0.26, 0.62) * byMoon * moonFall + vec3(1.20, 0.56, 0.27) * bySun * goldFall;
+      vec3 lit = vec3(0.10, 0.27, 0.80) * byMoon * moonFall + vec3(1.20, 0.56, 0.27) * bySun * goldFall;
       c = mix(c, shade * (0.6 + n) + lit * mix(1.0, 0.30, body), cover * 0.96);
     }
   }
@@ -500,6 +539,82 @@ void main() {
   c += vec3(1.0, 0.36, 0.08) * lights * 0.05;
   c += vec3(0.8, 0.92, 1.0) * pow(max(dot(r, uMoon), 0.0), 260.0) * 3.5;
   gl_FragColor = vec4(c * exp(-pow(length(vPos - uEye) * uFog, 1.35) * 0.6), 1.0);
+}
+`;
+
+export const fairyVertex = /* glsl */ `
+uniform vec3 uAt;
+uniform float uTilt;
+varying vec2 vAt;
+void main() {
+  vAt = position.xy * 2.0;
+  float s = sin(uTilt), c = cos(uTilt);
+  vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * 1.3;
+  vec4 mv = viewMatrix * vec4(uAt, 1.0);
+  mv.xy += q;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+/** Glowing little figure: two pairs of beating wings, a dress of light and a halo. */
+export const fairyFragment = /* glsl */ `
+precision highp float;
+uniform float uTime;
+varying vec2 vAt;
+float leaf(vec2 p, vec2 c, vec2 r, float a) {
+  float s = sin(a), k = cos(a);
+  vec2 d = p - c;
+  d = vec2(d.x * k + d.y * s, d.y * k - d.x * s) / r;
+  return smoothstep(1.0, 0.55, length(d)) * (0.45 + 0.75 * smoothstep(0.45, 1.0, length(d)));
+}
+void main() {
+  float beat = 0.62 + 0.38 * sin(uTime * 26.0);
+  vec2 p = vec2(abs(vAt.x) / beat, vAt.y);
+  float wings = leaf(p, vec2(0.27, 0.20), vec2(0.27, 0.13), 0.75) + 0.8 * leaf(p, vec2(0.20, -0.10), vec2(0.18, 0.09), -0.65);
+  float head = smoothstep(0.070, 0.045, length(vAt - vec2(0.0, 0.17)));
+  float dress = smoothstep(0.03, 0.0, abs(vAt.x) - 0.035 - 0.10 * smoothstep(0.10, -0.20, vAt.y)) * smoothstep(0.12, 0.09, vAt.y) * smoothstep(-0.22, -0.18, vAt.y);
+  float legs = smoothstep(0.018, 0.006, abs(abs(vAt.x) - 0.028)) * smoothstep(-0.17, -0.19, vAt.y) * smoothstep(-0.36, -0.33, vAt.y);
+  float d = length(vAt);
+  float edge = smoothstep(1.0, 0.7, d);
+  vec3 c = vec3(0.35, 0.95, 0.90) * wings * 0.75;
+  c += vec3(1.6, 1.25, 0.75) * (head + dress + legs * 0.8);
+  c += vec3(1.0, 0.72, 0.30) * exp(-d * 6.5) * 0.45 * edge * (0.85 + 0.15 * sin(uTime * 5.0));
+  gl_FragColor = vec4(c, 1.0);
+}
+`;
+
+export const dustVertex = /* glsl */ `
+uniform float uTime;
+uniform float uPixels;
+uniform float uLife;
+uniform float uSize;
+attribute float aBorn;
+attribute float aSeed;
+varying vec3 vCol;
+void main() {
+  float age = (uTime - aBorn) / (uLife * (0.6 + aSeed * 0.7));
+  vec3 p = position;
+  float t = uTime - aBorn;
+  p.y -= t * t * 0.03 + t * 0.12;
+  p.x += sin(t * 2.0 + aSeed * 40.0) * 0.14 * t;
+  p.z += cos(t * 1.7 + aSeed * 70.0) * 0.14 * t;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float live = age < 1.0 ? 1.0 - age : 0.0;
+  gl_PointSize = live > 0.0 ? clamp(uSize * (0.6 + 0.9 * aSeed) * uPixels / max(-mv.z, 0.2), 1.8, 44.0) : 0.0;
+  float glitter = 0.35 + 0.65 * step(0.4, fract(aSeed * 9.0 + uTime * (2.0 + aSeed * 3.0)));
+  vCol = mix(vec3(1.0, 0.70, 0.26), vec3(0.45, 1.0, 0.92), step(0.86, aSeed)) * live * glitter * 1.5;
+}
+`;
+
+export const dustFragment = /* glsl */ `
+precision highp float;
+varying vec3 vCol;
+void main() {
+  vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
+  float d = length(q);
+  float cross = max(0.0, 1.0 - q.x * 7.0) * (1.0 - q.y) + max(0.0, 1.0 - q.y * 7.0) * (1.0 - q.x);
+  gl_FragColor = vec4(vCol * (smoothstep(0.55, 0.0, d) + cross * 0.8), 1.0);
 }
 `;
 
@@ -584,7 +699,7 @@ uniform float uFade;
 varying vec2 vUv;
 vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
-  vec3 c = texture2D(uMap, vUv).rgb + texture2D(uBloom, vUv).rgb * 0.36;
+  vec3 c = texture2D(uMap, vUv).rgb + texture2D(uBloom, vUv).rgb * 0.31;
   vec2 k = vUv - 0.5;
   c *= 1.0 - dot(k, k) * 0.75;
   c = film(c * 0.98);

@@ -46,6 +46,11 @@ export class Beanie {
     if (this.ready) this.player!.pauseVideo();
   }
 
+  /** Louder for the climax, then back to a quiet background. */
+  swell(on: boolean): void {
+    if (this.ready) this.player!.setVolume(on ? VOLUME * 2.2 : VOLUME);
+  }
+
   private load(): void {
     if (document.querySelector("#yt-api")) return;
     const script = Object.assign(document.createElement("script"), { id: "yt-api", src: "https://www.youtube.com/iframe_api" });

@@ -19,8 +19,11 @@
 <canvas id="view" aria-label="크리스마스 밤 풍경"></canvas>
 
 <div id="hud" hidden>
+  <nav id="nav" aria-label="전망 지점 이동">
+    <button id="places" type="button" aria-expanded="false" aria-controls="list">지점 이동 <b></b></button>
+    <div id="list" hidden></div>
+  </nav>
   <p id="place" role="status"><strong></strong><span></span></p>
-  <p id="found"></p>
   <p id="hint">화면을 누르면 다시 걸을 수 있어요</p>
   <div id="stick" aria-hidden="true"><i></i></div>
 </div>
@@ -37,11 +40,12 @@
 
 <main id="intro">
   <h1>꿈속의<br>크리스마스 거리</h1>
-  <p class="lead">불 켜진 골목을 따라 끝까지 걸어가 보세요.</p>
+  <p class="lead">작은 요정을 따라 길 끝의 하늘까지 걸어가 보세요.</p>
   <dl class="desktop">
     <div><dt>걷기</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키</dd></div>
     <div><dt>둘러보기</dt><dd>마우스</dd></div>
     <div><dt>달리기</dt><dd><kbd>Shift</kbd></dd></div>
+    <div><dt>지점 이동</dt><dd><kbd>1</kbd>~ <kbd>8</kbd></dd></div>
     <div><dt>멈추기</dt><dd><kbd>Esc</kbd></dd></div>
   </dl>
   <dl class="touch">

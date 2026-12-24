@@ -6,13 +6,14 @@ type Transform = (v: THREE.Vector3) => void;
 
 /** Surface kinds understood by the world shader. */
 export const MAT = {
-  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9,
+  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9, far: 10,
 } as const;
 
-/** How a bulb moves: steady twinkle, chasing wave, circling the glass ball, circling the light tree. */
-export const BULB = { twinkle: 0, chase: 1, ball: 2, tree: 3 } as const;
+/** How a bulb moves: twinkle, chasing wave, circling the glass ball or the light tree, rising lantern; `far` kinds ignore fog. */
+export const BULB = { twinkle: 0, chase: 1, ball: 2, tree: 3, lantern: 4, far: 5, farChase: 6 } as const;
 
 export const WARM: RGB[] = [[1, 0.22, 0.025], [1, 0.27, 0.035], [1, 0.17, 0.015], [1, 0.36, 0.08]];
+export const PARTY: RGB[] = [[1, 0.08, 0.4], [0.1, 0.28, 1], [1, 0.3, 0.05], [0.48, 0.1, 1], [0.06, 0.85, 0.3], [1, 0.1, 0.28]];
 export const ICY: RGB[] = [[0.35, 0.75, 1], [0.6, 0.85, 1], [0.3, 0.55, 1]];
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -153,7 +154,7 @@ export class Builder {
 
   /** Garland along a path: many small bulbs scattered around a dark leafy core. */
   garland(path: THREE.Vector3[], o: { density?: number; spread?: number; size?: number; colors?: RGB[]; leafy?: boolean; kind?: number } = {}): void {
-    const { density = 9, spread = 0.13, size = 0.1, colors = WARM, leafy = true, kind = BULB.twinkle } = o;
+    const { density = 9, spread = 0.13, size = 0.08, colors = WARM, leafy = true, kind = BULB.twinkle } = o;
     const curve = new THREE.CatmullRomCurve3(path, false, "centripetal");
     const length = curve.getLength();
     if (leafy) {
@@ -173,7 +174,7 @@ export class Builder {
 
   /** Wire hanging between two points, with evenly spaced round bulbs. */
   wire(a: THREE.Vector3, b: THREE.Vector3, sag: number, o: { density?: number; size?: number; colors?: RGB[]; drops?: boolean } = {}): void {
-    const { density = 3.4, size = 0.17, colors = WARM, drops = false } = o;
+    const { density = 4, size = 0.135, colors = WARM, drops = false } = o;
     const at = (t: number) => a.clone().lerp(b, t).add(v3(0, -sag * 4 * t * (1 - t), 0));
     const length = a.distanceTo(b);
     this.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map(at)), 14, 0.02, 3), [0.01, 0.01, 0.015], MAT.wood);

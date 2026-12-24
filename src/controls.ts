@@ -7,6 +7,8 @@ export class Controls {
   yaw = 0;
   pitch = 0;
   enabled = false;
+  /** Set by any input; lets a camera move hand back control. */
+  stirred = false;
   private readonly keys = new Set<string>();
   private readonly stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private readonly look = { id: -1, x: 0, y: 0 };
@@ -17,6 +19,7 @@ export class Controls {
     addEventListener("keydown", (e) => {
       if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code);
+      this.stirred = true;
       if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
@@ -51,6 +54,7 @@ export class Controls {
   }
 
   private turn(dx: number, dy: number, rate: number): void {
+    this.stirred = true;
     this.yaw -= clamp(dx, -160, 160) * rate;
     this.pitch = clamp(this.pitch - clamp(dy, -160, 160) * rate, -1.35, 1.45);
   }
@@ -61,6 +65,7 @@ export class Controls {
       if (document.pointerLockElement === this.surface) return;
       this.lock();
     } else if (e.clientX < innerWidth * 0.45 && this.stick.id === -1) {
+      this.stirred = true;
       Object.assign(this.stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });
       this.drawStick(true);
       return;

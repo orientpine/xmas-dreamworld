@@ -68,9 +68,9 @@ export class Sound {
   footstep(ground: Ground, running: boolean): void {
     if (!this.ctx || !this.effects) return;
     const { frequency, Q, length, gain } = {
-      snow: { frequency: 1500, Q: 0.7, length: 0.17, gain: 0.16 },
-      stone: { frequency: 620, Q: 0.9, length: 0.09, gain: 0.14 },
-      ice: { frequency: 2700, Q: 2.4, length: 0.1, gain: 0.1 },
+      snow: { frequency: 1500, Q: 0.7, length: 0.17, gain: 0.032 },
+      stone: { frequency: 620, Q: 0.9, length: 0.09, gain: 0.028 },
+      ice: { frequency: 2700, Q: 2.4, length: 0.1, gain: 0.02 },
     }[ground];
     const now = this.ctx.currentTime;
     // Two grains, heel then toe.
@@ -91,6 +91,10 @@ export class Sound {
   chime(): void {
     if (!this.ctx || !this.effects) return;
     [72, 76, 79, 84, 88].forEach((n, i) => this.pluck(n, this.ctx!.currentTime + i * 0.09, 0.05, this.effectBus));
+  }
+
+  swell(on: boolean): void {
+    if (this.ctx && this.music) this.musicBus.gain.setTargetAtTime(on ? 2 : 1, this.ctx.currentTime, 1.6);
   }
 
   private fade(bus: GainNode | undefined, on: boolean): void {

@@ -28,11 +28,20 @@ function material(vertexShader: string, fragmentShader: string, uniforms: Unifor
   return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...extra });
 }
 
-const ADDITIVE: THREE.ShaderMaterialParameters = {
+export const additive: THREE.ShaderMaterialParameters = {
   transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
 };
 
-function surface(b: Builder, glow: Float32Array): THREE.BufferGeometry {
+export function bulbGeometry(b: Builder): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", attr(b.bPos, 3));
+  g.setAttribute("aCol", attr(b.bCol, 3));
+  g.setAttribute("aInfo", attr(b.bInfo, 3));
+  g.setAttribute("aBob", attr(b.bBob, 2));
+  return g;
+}
+
+export function surface(b: Builder, glow: Float32Array): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", attr(b.pos, 3));
   g.setAttribute("normal", attr(b.nor, 3));
@@ -202,16 +211,11 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
   const lights = new THREE.Group();
   const unmirrored = new THREE.Group();
   const houses = material(glsl.worldVertex, glsl.worldFragment, shared, { side: THREE.DoubleSide });
-  const bulbs = material(glsl.bulbVertex, glsl.bulbFragment, shared, ADDITIVE);
+  const bulbs = material(glsl.bulbVertex, glsl.bulbFragment, shared, additive);
   for (const b of builders) {
     await report("불빛을 눈 위에 번지게 하는 중");
     if (b.idx.length > 0) solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", attr(b.bPos, 3));
-    g.setAttribute("aCol", attr(b.bCol, 3));
-    g.setAttribute("aInfo", attr(b.bInfo, 3));
-    g.setAttribute("aBob", attr(b.bBob, 2));
-    lights.add(new THREE.Points(g, bulbs));
+    lights.add(new THREE.Points(bulbGeometry(b), bulbs));
   }
 
   const ground = material(glsl.groundVertex, glsl.groundFragment, shared, { side: THREE.DoubleSide });
@@ -225,7 +229,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
   unmirrored.add(new THREE.Mesh(groundPatch(range(104, 560, 70), range(-300, -860, 90), field, [], moon), ground));
   unmirrored.add(new THREE.Mesh(groundPatch(range(36, 104, 30), range(-516, -860, 60), field, [], moon), ground));
 
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 72, 48), material(glsl.glassVertex, glsl.glassFragment, shared, { ...ADDITIVE, side: THREE.DoubleSide }));
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 72, 48), material(glsl.glassVertex, glsl.glassFragment, shared, { ...additive, side: THREE.DoubleSide }));
   glass.position.set(0, BALL.y, BALL.z);
   unmirrored.add(glass);
 
@@ -234,7 +238,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
   const snow = new THREE.BufferGeometry();
   snow.setAttribute("position", attr(Array.from({ length: flakes * 3 }, rnd), 3));
   snow.setAttribute("aSeed", attr(Array.from({ length: flakes * 3 }, rnd), 3));
-  const snowfall = new THREE.Points(snow, material(glsl.snowVertex, glsl.snowFragment, shared, ADDITIVE));
+  const snowfall = new THREE.Points(snow, material(glsl.snowVertex, glsl.snowFragment, shared, additive));
   snowfall.frustumCulled = false;
   unmirrored.add(snowfall);
 
