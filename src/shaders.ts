@@ -482,7 +482,7 @@ void main() {
   float blur = sqrt(r * r + 0.5) / wide;
   float halo = max(0.0, 1.0 - blur) * max(0.0, 1.0 - blur) * exp(-blur * 3.6);
   vec3 c = vCol * vec3(1.0, 0.80, 0.55) * halo * 0.80 + (vCol * 1.8 + vec3(0.30, 0.20, 0.06) * dot(vCol, vec3(0.5))) * core;
-  gl_FragColor = vec4(mix(c, vCol * fade * fade, vSoft), 1.0);
+  gl_FragColor = vec4(mix(c, vCol * fade * fade * min(1.0, vPx * vPx / 16.0), vSoft), 1.0);
 }
 `;
 

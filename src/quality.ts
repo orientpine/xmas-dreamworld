@@ -51,7 +51,7 @@ export class Quality {
   /** Call before drawing. While `hold` is set the picture keeps its size. */
   tick(dt: number, hold = false): void {
     if (hold) {
-      this.time = this.frames = this.calm = this.before = 0;
+      this.time = this.frames = this.calm = 0;
       this.settle = 0.6;
       return;
     }

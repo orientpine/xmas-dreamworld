@@ -33,7 +33,7 @@ function stage(brief = false) {
   const shared = { uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uGrand: { value: new THREE.Vector2(1, 0) }, uFlash: { value: new THREE.Vector3() } };
   const sleigh = new Sleigh(shared);
   const ending = new Celebration(shared, sleigh, new THREE.Vector3(0.06, 0.6, -1).normalize(), brief);
-  return { shared, ending, sleigh, begin: (at) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: -2.95, pitch: -0.19, fov: 68 }, at) };
+  return { shared, ending, sleigh, begin: (at: number) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: -2.95, pitch: -0.19, fov: 68 }, at) };
 }
 
 test("nothing of the ending is on stage before it begins, after it is skipped, or once it is over", () => {

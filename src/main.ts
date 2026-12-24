@@ -410,13 +410,15 @@ async function main(): Promise<void> {
     shared.uTime.value = time;
     const aurora = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
     shared.uAurora.value += (aurora * (pose ? 0.5 : 1) - shared.uAurora.value) * (1 - Math.exp(-dt * 1.2));
-    shared.uClear.value = pose?.clear ?? 0;
+    const clear = pose?.clear ?? 0;
+    const parting = clear !== shared.uClear.value;
+    shared.uClear.value = clear;
 
     if (frames++ % 20 === 0) {
       world.prune(camera.position, tier);
       if (!pose) sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
     }
-    panorama?.refresh();
+    panorama?.refresh(parting);
     if (feet.z > -432 || feet.y > 20) drawMirror();
     shared.uEye.value.copy(camera.position);
     shared.uPixels.value = (height / 2) * camera.projectionMatrix.elements[5];

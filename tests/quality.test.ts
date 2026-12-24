@@ -50,3 +50,11 @@ test("the picture keeps its size while it is held, and may change again afterwar
   run(q, 10, (tier) => [70, 60, 36][tier]);
   expect(q.tier).toBeLessThan(2);
 });
+
+test("a capped display gets its original quality back even if the picture is held midway", () => {
+  const q = new Quality(3, TIERS.length - 1, false, () => {});
+  while (q.tier === 3) q.tick(1 / 30);
+  for (let i = 0; i < 300; i++) q.tick(1 / 30, true);
+  run(q, 20, () => 30);
+  expect(q.tier).toBe(3);
+});
