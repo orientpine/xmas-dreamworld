@@ -63,6 +63,7 @@ async function main(): Promise<void> {
     uReveal: { value: 0 },
     uWave: { value: new THREE.Vector2(0, 0) },
     uGrand: { value: new THREE.Vector2(1, 0) },
+    uFlash: { value: new THREE.Vector3(0, 0, 0) },
   };
 
   const world: World = await buildWorld(shared, moon, touch, (done) => {
@@ -81,7 +82,7 @@ async function main(): Promise<void> {
   world.solid.add(sleigh.body);
   world.lights.add(sleigh.lamps, sleigh.trail);
   const sound = new Sound();
-  const ending = new Celebration(shared, sleigh, moon, calm, () => sound.boom());
+  const ending = new Celebration(shared, sleigh, moon, calm);
   const scene = new THREE.Scene().add(world.solid, world.lights, world.unmirrored, sky, ending.group);
   for (const group of [world.solid, world.lights, world.unmirrored]) group.updateMatrixWorld(true);
 
@@ -167,6 +168,8 @@ async function main(): Promise<void> {
     void sound.playCarol(() => ending.time);
   };
   const returnToWalk = () => {
+    controls.easeGlance(0, false);
+    Object.assign(controls.glance, { yaw: 0, pitch: 0 });
     feet.copy(home.feet);
     Object.assign(controls, { yaw: home.yaw, pitch: home.pitch, enabled: true });
     fade = 0;
@@ -364,10 +367,12 @@ async function main(): Promise<void> {
     fade = Math.min(1, fade + dt * 0.8);
     let pose: Pose | undefined;
     if (ending.active) {
-      pose = ending.update(Math.min(real, 0.25), tier.scenery);
+      pose = ending.update(Math.min(real, 0.25), tier.scenery, camera.aspect);
       if (pose) {
         feet.set(pose.eye.x, pose.eye.y - EYE, pose.eye.z);
-        Object.assign(controls, { yaw: pose.yaw, pitch: pose.pitch });
+        controls.easeGlance(dt, pose.free > 0);
+        controls.yaw = pose.yaw + controls.glance.yaw * pose.free;
+        controls.pitch = clamp(pose.pitch + controls.glance.pitch * pose.free, -1.35, 1.45);
         camera.fov = pose.fov;
         camera.updateProjectionMatrix();
       } else returnToWalk();
@@ -401,7 +406,7 @@ async function main(): Promise<void> {
 
     if (frames++ % 20 === 0) {
       world.prune(camera.position, pose?.skyward ? { ...tier, scenery: tier.scenery * 0.5, reach: tier.reach * 0.7 } : tier);
-      sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
+      if (!pose) sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
     }
     panorama?.refresh();
     if (!pose?.skyward && (feet.z > -432 || feet.y > 20)) drawMirror();

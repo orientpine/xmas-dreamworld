@@ -1,9 +1,9 @@
 /**
- * Source of public/music-box.mp3, public/choir.mp3 and public/carol.mp3. Bundle it, open it in a browser,
+ * Source of public/music-box.mp3, public/choir.mp3 and public/silent-night.mp3. Bundle it, open it in a browser,
  * call renderSong("box"), renderSong("choir") or renderSong("carol") and encode the returned 44.1 kHz stereo PCM.
  * The first two ring on past their pass length, so the game overlaps passes without a gap.
  */
-import { BAR, CUES } from "../src/cues";
+import { BAR, CUES, SONG } from "../src/cues";
 
 const RATE = 44_100;
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -175,26 +175,14 @@ async function dreamChoir(): Promise<AudioBuffer> {
   return ctx.startRendering();
 }
 
-/** [note, beats]; 0 rests. Melodies: Franz Xaver Gruber, 1818, and James Lord Pierpont, 1857, both in the public domain. */
+/** [note, beats]; 0 rests. Melody: Franz Xaver Gruber, 1818, in the public domain. */
 type Line = [note: number, beats: number][];
 const SILENT: Line = [[67, 1.5], [69, 0.5], [67, 1], [64, 3], [67, 1.5], [69, 0.5], [67, 1], [64, 3], [74, 2], [74, 1], [71, 3], [72, 2], [72, 1], [67, 3]];
 const YONDER: Line = [[69, 2], [69, 1], [72, 1.5], [71, 0.5], [69, 1], [67, 1.5], [69, 0.5], [67, 1], [64, 3], [69, 2], [69, 1], [72, 1.5], [71, 0.5], [69, 1], [67, 1.5], [69, 0.5], [67, 1], [64, 3]];
-const PEACE: Line = [[74, 2], [74, 1], [77, 1.5], [74, 0.5], [71, 1], [72, 3], [76, 3], [72, 1], [67, 1], [64, 1], [67, 1.5], [65, 0.5], [62, 1], [60, 3]];
-const DASHING: Line = [
-  [67, 1], [76, 1], [74, 1], [72, 1], [67, 4], [67, 1], [76, 1], [74, 1], [72, 1], [69, 4],
-  [69, 1], [77, 1], [76, 1], [74, 1], [71, 4], [79, 1], [79, 1], [77, 1], [74, 1], [76, 4],
-  [67, 1], [76, 1], [74, 1], [72, 1], [67, 4], [67, 1], [76, 1], [74, 1], [72, 1], [69, 3], [69, 1],
-  [69, 1], [77, 1], [76, 1], [74, 1], [79, 1], [79, 1], [79, 1], [79, 1], [81, 1], [79, 1], [77, 1], [74, 1], [72, 2], [79, 2],
-];
-const BELLS: Line = [
-  [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
-  [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
-  [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
-  [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [79, 1], [79, 1], [77, 1], [74, 1], [72, 4],
-];
-const TRIADS = { C: [48, 60, 64, 67], F: [41, 60, 65, 69], G: [43, 59, 62, 67], D: [50, 60, 66, 69], A: [45, 60, 64, 69] };
+const PEACE: Line = [[74, 2], [74, 1], [77, 1.5], [74, 0.5], [71, 1], [72, 3], [76, 3], [72, 1], [67, 1], [64, 1], [67, 1.5], [65, 0.5], [62, 1], [60, 6]];
+const TRIADS = { C: [48, 60, 64, 67], F: [41, 60, 65, 69], G: [43, 59, 62, 67], A: [45, 60, 64, 69] };
 
-/** Song of the ending: a hymn while the tree lights up and the sky is written, bells for the fireworks and the ride, the hymn again for the moon. */
+/** Song of the ending: three verses of one hymn in one key and at one pace. Only its strength follows the scenes. */
 async function carol(): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, (CUES.end + 4) * RATE, RATE);
   const hall = room(ctx, 4.2, 0.5, 6500);
@@ -222,17 +210,6 @@ async function carol(): Promise<AudioBuffer> {
       }
     });
   };
-  const pluck = (note: number, t: number, gain: number) => {
-    const osc = new OscillatorNode(ctx, { type: "triangle", frequency: hz(note) });
-    const env = new GainNode(ctx, { gain: 0 });
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.008);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-    osc.connect(env).connect(ctx.destination);
-    env.connect(hall);
-    osc.start(t);
-    osc.stop(t + 0.36);
-  };
   const sing = (line: Line, from: number, beat: number, shift: number, play: (note: number, t: number, length: number) => void) => {
     let t = from;
     for (const [note, beats] of line) {
@@ -241,74 +218,44 @@ async function carol(): Promise<AudioBuffer> {
     }
   };
 
-  // Eight stars set out, one bell each, and climb to the tree.
-  [60, 64, 67, 72, 76, 79, 84, 88].forEach((note, i) => {
-    bell(note + 12, 0.6 + i * 0.25, 0.12, -0.6 + i * 0.17, 2.4);
-    bell(note + 12, CUES.lit - 0.95 + i * 0.11, 0.1, 0.6 - i * 0.17, 1.6);
-  });
-  strings([48, 55, 60, 64], 0.4, 3, 0.022);
-  strings([43, 55, 59, 65], 3.4, 2.5, 0.03);
-  [48, 60, 72, 79, 84, 91].forEach((note, i) => bell(note, CUES.lit, i < 2 ? 0.2 : 0.13, -0.5 + i * 0.2, 4));
-  for (let k = 0; k < 8; k++) sleigh(CUES.lit + k * 0.07, 0.5 - k * 0.05);
+  // A held chord takes over from the walking music, and the stars reach the tree on its last notes.
+  strings([48, 55, 60, 64], 1, 2.6, 0.018);
+  strings([43, 55, 59, 65], 3.6, 2.4, 0.024);
+  [60, 64, 67, 72, 76, 79].forEach((note, i) => bell(note + 12, CUES.lit - 0.95 + i * 0.15, 0.06, 0.5 - i * 0.18, 2));
 
-  const slow = 1.9 / 3;
-  const hymn = (line: Line, chords: (keyof typeof TRIADS)[], from: number) => {
-    sing(line, from, slow, 12, (note, t, length) => {
-      bell(note, t, 0.19, 0.1, 3);
-      bell(note - 12, t, 0.07, -0.2, Math.max(1.4, length));
+  /** Strength of each four-bar phrase, and of the sleigh bells under it. */
+  const strength = [0.62, 0.66, 0.72, 0.8, 0.92, 1, 1.25, 0.72, 0.6, 0.6, 0.78, 0.95, 1.1, 1.2, 1.25, 1.25, 0.85, 0.6];
+  const shaken = [0, 0, 0, 0, 0, 0, 0.12, 0, 0, 0, 0.1, 0.18, 0.24, 0.24, 0.26, 0.26, 0.08, 0];
+  const at = (values: number[], t: number) => {
+    const x = Math.max(0, Math.min(values.length - 1.001, (t - SONG) / (4 * BAR) - 0.5));
+    const k = Math.floor(x);
+    return values[k] + (values[k + 1] - values[k]) * (x - k);
+  };
+  const beat = BAR / 3;
+  const verse: [Line, (keyof typeof TRIADS)[]][] = [
+    [SILENT, ["C", "C", "C", "C", "G", "G", "C", "C"]], [YONDER, ["F", "F", "C", "C", "F", "F", "C", "C"]], [PEACE, ["G", "G", "C", "A", "C", "G", "C", "C"]],
+  ];
+  [...verse, ...verse, ...verse].forEach(([line, chords], part) => {
+    const from = SONG + part * 8 * BAR;
+    sing(line, from, beat, 12, (note, t, length) => {
+      const loud = at(strength, t);
+      bell(note, t, 0.19 * loud, 0.1, 3);
+      bell(note - 12, t, 0.075 * loud, -0.2, Math.max(1.4, length));
+      bell(note + 12, t, 0.05 * Math.max(0, loud - 0.8), 0.4, 1.6);
     });
     chords.forEach((name, i) => {
       const [bass, ...upper] = TRIADS[name];
-      strings([bass, ...upper], from + i * 1.9, 1.9, 0.024);
-      [0, 1, 2].forEach((b) => bell(upper[b] + 12, from + i * 1.9 + b * slow, 0.05, -0.35, 1.8));
+      const t = from + i * BAR;
+      const loud = at(strength, t);
+      strings([bass, ...upper], t, BAR, 0.026 * loud);
+      if (loud > 0.9) strings(upper.map((n) => n + 12), t, BAR, 0.02 * (loud - 0.9));
+      [0, 1, 2].forEach((b) => {
+        bell(upper[b] + 12, t + b * beat, 0.045 * loud, -0.35, 1.8);
+        const shake = at(shaken, t + b * beat);
+        if (shake > 0.02) sleigh(t + b * beat, b === 0 ? shake : shake * 0.6);
+      });
     });
-  };
-  hymn(SILENT, ["C", "C", "C", "C", "G", "G", "C", "C"], CUES.lit + 0.1);
-  hymn(YONDER, ["F", "F", "C", "C", "F", "F", "C", "C"], CUES.writing + 0.2);
-
-  const beat = BAR / 4;
-  /** Sixteen bars of the sleigh song, `shift` semitones above C; `full` adds strings and upper bells. */
-  const song = (line: Line, bars: string, from: number, shift: number, full: boolean) => {
-    sing(line, from, beat, 12 + shift, (note, t, length) => {
-      bell(note, t, 0.17, 0.12, 1.5);
-      bell(note - 12, t, 0.08, -0.15, 1.1);
-      if (full) bell(note + 12, t, 0.04, 0.45, 0.9);
-      if (full && length > beat) bell(note - 5, t, 0.05, -0.4, 1.2);
-    });
-    [...bars].forEach((name, bar) => {
-      const [bass, ...upper] = TRIADS[name as keyof typeof TRIADS].map((n) => n + shift);
-      const t = from + bar * BAR;
-      [0, 2].forEach((b) => pluck(b ? upper[0] - 12 : bass, t + b * beat, 0.2));
-      [1, 3].forEach((b) => upper.forEach((n) => pluck(n, t + b * beat, 0.055)));
-      if (full) strings([bass, ...upper], t, BAR, 0.02);
-      for (let b = 0; b < 4; b++) {
-        sleigh(t + b * beat, b % 2 ? 0.34 : 0.46);
-        sleigh(t + (b + 0.5) * beat, 0.16);
-      }
-      if (bar % 4 === 3) [0, 1, 2, 3].forEach((k) => bell(upper[k % 3] + 24 + (k === 3 ? 12 : 0), t + (2 + k * 0.5) * beat, 0.04, 0.5 - k * 0.3, 1));
-    });
-  };
-  song(DASHING, "CCCFFGGCCCCFFGGC", CUES.fireworks, 5, false);
-
-  // Northern lights: wide strings and a few high bells.
-  (["F", "D", "G", "C"] as const).forEach((name, i) => {
-    const t = CUES.aurora + i * 2.3;
-    strings(TRIADS[name].map((n) => n + 12), t, 2.3, 0.028);
-    strings([TRIADS[name][0] - (i > 1 ? 0 : 12)], t, 2.3, 0.04);
-    [2, 1, 3].forEach((k, b) => bell(TRIADS[name][k] + 24, t + 0.4 + b * 0.62, 0.05, 0.5 - b * 0.5, 3));
   });
-
-  // Presents drift down to a slow music box; then the sleigh's bells come closer.
-  sing(BELLS.slice(0, 11), CUES.gifts, 0.6, 24, (note, t) => {
-    bell(note, t, 0.13, 0.2, 2.2);
-    bell(note - 12, t + 0.3, 0.05, -0.4, 1.8);
-  });
-  for (let k = 0; k < 12; k++) sleigh(CUES.ride - (12 - k) * beat, 0.05 + k * 0.035);
-
-  song(BELLS, "CCCCFCDGCCCCFCGC", CUES.ride, 5, true);
-  song(BELLS, "CCCCFCDGCCCCFCGC", CUES.ride + 16 * BAR, 7, true);
-  hymn(PEACE, ["G", "G", "C", "A", "C", "G", "C"], CUES.moon);
-  [72, 76, 79, 84, 88, 91, 96].forEach((note, i) => bell(note, CUES.moon + 11.8 + i * 0.16, 0.06, -0.5 + i * 0.16, 3));
   return ctx.startRendering();
 }
 

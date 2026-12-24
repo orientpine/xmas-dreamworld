@@ -25,6 +25,8 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+#view.gaze { cursor: grab; }
+#view.gaze:active { cursor: grabbing; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 
 [hidden] { display: none !important; }

@@ -57,7 +57,11 @@ function sled(b: Builder): void {
     for (const z of [-1.4, 0, 1.2]) b.rod(v3(s * 0.85, 0, z), v3(s * 0.9, 0.6, z), 0.05, GOLD, MAT.chrome);
     b.garland(profile.map(([z, y], i) => v3(s * 1.1, y + 0.55 + 0.75 * (i / 5) ** 2, z)), { density: 6, spread: 0.03, size: 0.2, leafy: false, colors: [...WARM, ...PARTY] });
   }
-  b.sheet(5, 1, (u, v) => { const [z, y] = profile[Math.round(u * 5)]; return [(v - 0.5) * 2, y, z]; }, DARK, MAT.plaster);
+  b.sheet(5, 1, (u, v) => { const [z, y] = profile[Math.round(u * 5)]; return [(v - 0.5) * 2, y, z]; }, [0.3, 0.012, 0.018], MAT.plaster);
+  // The back is what a passenger walks up to: a gilded frame and a garland.
+  b.rod(v3(-1, 2.5, -2.07), v3(1, 2.5, -2.07), 0.06, GOLD, MAT.chrome);
+  for (const s of [-1, 1]) b.rod(v3(s, 1.2, -1.98), v3(s, 2.5, -2.08), 0.05, GOLD, MAT.chrome);
+  b.garland([v3(-0.95, 2.42, -2.16), v3(-0.5, 2.08, -2.16), v3(0, 1.95, -2.16), v3(0.5, 2.08, -2.16), v3(0.95, 2.42, -2.16)], { density: 9, spread: 0.05, size: 0.16, colors: [...WARM, ...PARTY] });
   // Santa, his sack, and one waving arm.
   b.mesh(new THREE.SphereGeometry(1, 12, 9).scale(0.62, 0.78, 0.58).translate(0, 1.75, -0.1), RED, MAT.plaster);
   b.mesh(new THREE.TorusGeometry(0.58, 0.08, 5, 16).rotateX(Math.PI / 2).translate(0, 1.6, -0.1), DARK, MAT.plaster);

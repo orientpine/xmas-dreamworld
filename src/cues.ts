@@ -1,5 +1,10 @@
-/** Seconds at which each part of the ending begins, one after another; the carol is arranged to the same table. */
-export const CUES = { stars: 0, lit: 6, wave: 13.7, writing: 23, fireworks: 40, aurora: 63.5, gifts: 73, ride: 85.5, moon: 130.5, end: 145 } as const;
-
-/** One four-beat bar of the sleigh song. */
-export const BAR = (CUES.moon - CUES.ride) / 32;
+/** One three-beat bar of the carol. */
+export const BAR = 1.9;
+/** The first of three verses, 24 bars each; every scene begins on a phrase of the song. */
+export const SONG = 6.1;
+const phrase = (n: number) => SONG + n * 4 * BAR;
+/** Seconds at which each part of the ending begins, one after another. */
+export const CUES = {
+  stars: 0, lit: SONG, wave: phrase(1), writing: phrase(2), fireworks: phrase(4), aurora: phrase(7), gifts: phrase(8),
+  landing: phrase(9) - 0.6, boarding: phrase(10) - 2.8, ride: phrase(10), moon: phrase(16), end: phrase(18) + 1.2,
+};

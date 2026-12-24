@@ -141,8 +141,8 @@ export class Sound {
   /** Fetches the carol ahead of time. */
   prepareCarol(): void {
     if (this.carolBytes) return;
-    this.carolBytes = fetch("carol.mp3").then((r) => {
-      if (!r.ok) throw new Error(`carol.mp3: ${r.status}`);
+    this.carolBytes = fetch("silent-night.mp3").then((r) => {
+      if (!r.ok) throw new Error(`silent-night.mp3: ${r.status}`);
       return r.arrayBuffer();
     });
     this.carolBytes.catch(() => { this.carolBytes = undefined; });
@@ -159,7 +159,7 @@ export class Sound {
     try {
       const buffer = await ctx.decodeAudioData((await this.carolBytes!).slice(0));
       if (turn !== this.carolTurn) return;
-      this.bed.gain.setTargetAtTime(0, ctx.currentTime, 0.5);
+      this.bed.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
       const source = new AudioBufferSourceNode(ctx, { buffer });
       const level = new GainNode(ctx, { gain: 0 });
       level.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
@@ -174,23 +174,10 @@ export class Sound {
   stopCarol(): void {
     this.carolTurn++;
     if (!this.ctx) return;
-    this.bed.gain.setTargetAtTime(1, this.ctx.currentTime, 1.2);
-    this.carol?.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
+    this.bed.gain.setTargetAtTime(1, this.ctx.currentTime + (this.carol ? 1.2 : 0), 1.6);
+    this.carol?.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
     this.carol?.source.stop(this.ctx.currentTime + 2.5);
     this.carol = undefined;
-  }
-
-  /** Soft thud of a far firework. */
-  boom(): void {
-    if (!this.ctx || !this.effects) return;
-    const t = this.ctx.currentTime + 1.3;
-    const src = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, playbackRate: 0.5 });
-    const env = new GainNode(this.ctx, { gain: 0 });
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(0.1, t + 0.02);
-    env.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
-    src.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 190 })).connect(env).connect(this.effectBus);
-    src.start(t, Math.random(), 1);
   }
 
   swell(on: boolean): void {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Builder, v3 } from "./builder";
-import { BAR, CUES } from "./cues";
+import { CUES } from "./cues";
 import { gift, handwriting } from "./festive";
 import { CASTLE, PLAZA, SUMMIT, terrainHeight } from "./layout";
 import { clamp, lerp, rng, smoothstep } from "./noise";
@@ -21,37 +21,65 @@ export interface Pose {
   aurora: number;
   /** The ground is out of sight, so scenery and reflections may rest. */
   skyward: boolean;
+  /** How far the visitor may look around on their own, 0 to 1. */
+  free: number;
 }
 
-const SLOTS = 6;
-const SPARKS = 240;
+/** Bursts alive at once, and the comets in each; a comet is a spark and two dimmer ones on its tail. */
+const SLOTS = 10;
+const COMETS = 150;
+const TAIL = 3;
 const RISE = 0.95;
 const GIFTS = 16;
 const TREETOP = v3(PLAZA.x, 23.4, PLAZA.z);
 const LETTERS = 12;
-const PEN = { from: CUES.writing + 0.6, to: CUES.writing + 14.6 };
+const PEN = { from: CUES.writing + 1.4, to: CUES.writing + 13.4 };
 /** Far below the ground, while others have the stage. */
 const AWAY = v3(0, -400, 0);
 
-/** Launches in bars of the song: single shells, then small volleys. */
-const VOLLEYS = [0, 1, 2, 2.35, 3.5, 4, 4.3, 4.6, 6, 6.5, 7.2, 8, 8.25, 8.5, 8.75, 10.2, 10.7, 12, 12.2, 12.4, 12.6, 12.8];
-const TINTS: [number, number, number][] = [[1, 0.42, 0.1], [1, 0.12, 0.2], [0.25, 0.5, 1], [1, 0.7, 0.28], [0.2, 0.9, 0.42], [0.75, 0.25, 1]];
+type Tint = [number, number, number];
+/** Burst shapes, numbered as in the shader. */
+const FORM = { flower: 0, willow: 1, ring: 2, heart: 3, star: 4, twice: 5, falls: 6 } as const;
+const GOLD: Tint = [1, 0.5, 0.12];
+const ROSE: Tint = [1, 0.1, 0.24];
+const BLUE: Tint = [0.16, 0.4, 1];
+const MINT: Tint = [0.12, 0.95, 0.45];
+const LILAC: Tint = [0.68, 0.22, 1];
+const PEARL: Tint = [0.85, 0.9, 1];
+interface Volley { at: number; form: number; x: number; y: number; tint: Tint; heart: Tint; reach: number }
+const volley = (at: number, form: number, x: number, y: number, tint: Tint, heart: Tint, reach: number): Volley => ({ at: CUES.fireworks + at, form, x, y, tint, heart, reach });
+/** One kind after another on the beat of the carol; then, with the second verse, all of them. Seconds of the burst after the scene begins. */
+const VOLLEYS: Volley[] = [
+  volley(3.8, FORM.flower, 4, 88, GOLD, ROSE, 47),
+  volley(5.7, FORM.ring, -34, 80, BLUE, PEARL, 35), volley(6.35, FORM.ring, 34, 92, LILAC, GOLD, 35),
+  volley(7.6, FORM.willow, -18, 98, GOLD, GOLD, 42), volley(8.25, FORM.willow, 26, 94, GOLD, GOLD, 39),
+  volley(9.5, FORM.heart, 0, 82, ROSE, [1, 0.45, 0.6], 35),
+  volley(11.4, FORM.star, -4, 84, GOLD, PEARL, 39),
+  volley(13.3, FORM.twice, -30, 86, MINT, GOLD, 35), volley(13.95, FORM.twice, 32, 90, ROSE, BLUE, 35),
+  volley(15.2, FORM.flower, -44, 80, LILAC, PEARL, 39), volley(15.5, FORM.flower, 0, 100, ROSE, GOLD, 49), volley(15.8, FORM.flower, 44, 82, BLUE, PEARL, 39),
+  volley(16.6, FORM.ring, -24, 98, GOLD, ROSE, 33), volley(16.9, FORM.heart, 26, 90, ROSE, PEARL, 26),
+  volley(17.6, FORM.twice, 0, 88, GOLD, MINT, 44), volley(17.9, FORM.flower, -48, 92, MINT, GOLD, 36), volley(18.2, FORM.flower, 48, 94, LILAC, ROSE, 36),
+  volley(19, FORM.falls, 0, 100, GOLD, PEARL, 69), volley(19.1, FORM.willow, -34, 108, GOLD, GOLD, 44), volley(19.2, FORM.willow, 34, 108, GOLD, GOLD, 44),
+];
 
 const curve = (...points: [number, number, number][]) => new THREE.CatmullRomCurve3(points.map((p) => v3(...p)), false, "centripetal");
-/** Comes in along the line on which the tour leaves, so that the passenger feels no jolt. */
-const BOARDING = curve([-120, 96, -300], [-80, 74, -240], [-48, 50, -196], [-19.6, 17.5, -167], [-17, 18, -152]);
+/** Glides in over the visitor's shoulder and comes to rest beside them, level and already facing the way out. */
+const LANDING = curve([-92, 72, -240], [-66, 58, -214], [-38, 40, -194], [-20, 25, -176], [-13.6, 16, -158], [-13, 12.6, -149], [-13, 12.5, -144], [-13, 12.5, -140]);
 const TOUR = curve(
-  [-17, 18, -152], [-12, 21, -122], [-5, 29, -84], [0, 33, -36], [6, 36, 6], [36, 44, 10], [60, 52, -48], [50, 47, -128], [30, 48, -192],
-  [58, 86, -246], [74, 108, -304], [38, 74, -368], [10, 57, -404], [58, 50, -440], [72, 64, -510], [38, 88, -592], [-42, 102, -566], [-54, 112, -484], [-62, 124, -410],
+  [-13, 12.5, -140], [-13, 12.5, -137], [-13, 12.8, -133], [-11.5, 16, -121], [-7, 25.5, -102], [-3, 33, -72], [-1, 38, -36], [5, 42, -2], [22, 46, 25], [48, 50, 32], [74, 54, 12], [84, 56, -32],
+  [74, 56, -86], [58, 57, -138], [52, 66, -190], [62, 86, -246], [72, 100, -302], [62, 88, -358], [52, 70, -408], [58, 62, -456], [74, 70, -512], [64, 88, -570], [14, 98, -606], [-38, 106, -580], [-60, 114, -516], [-64, 122, -446], [-60, 128, -386],
 );
 
-/** Point of the sleigh's round flight, from boarding to the cut to the moon and straight on after it. */
+/** Share of the ride during which the sleigh gathers speed. */
+const PULL = 0.16;
+
+/** Point of the sleigh's round flight, from its landing to the cut to the moon and straight on after it. */
 export function tourAt(t: number): THREE.Vector3 {
-  if (t < CUES.ride) return BOARDING.getPointAt(1 - (1 - clamp((t - CUES.ride + 5) / 5)) ** 1.7);
+  if (t < CUES.ride) return LANDING.getPointAt(1 - (1 - clamp((t - CUES.landing) / (CUES.boarding - CUES.landing))) ** 2);
   const length = CUES.moon - CUES.ride;
-  if (t > CUES.moon) return TOUR.getPointAt(1).addScaledVector(TOUR.getTangentAt(1), (TOUR.getLength() / length) * (t - CUES.moon));
+  if (t > CUES.moon) return TOUR.getPointAt(1).addScaledVector(TOUR.getTangentAt(1), (TOUR.getLength() / length / (1 - PULL / 2)) * (t - CUES.moon));
   const s = (t - CUES.ride) / length;
-  return TOUR.getPointAt(lerp(s * s, s, smoothstep(0, 0.12, s)));
+  return TOUR.getPointAt((s < PULL ? s ** 2 / (2 * PULL) : s - PULL / 2) / (1 - PULL / 2));
 }
 
 /** The text in the sky as one long pen path; lights are left only where the pen touches. */
@@ -85,9 +113,10 @@ export function skirtCastle(p: THREE.Vector3): number {
 }
 
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => ({ yaw: Math.atan2(a.x - b.x, a.z - b.z), pitch: Math.asin(clamp((b.y - a.y) / Math.max(0.01, a.distanceTo(b)), -1, 1)) });
-const turn = (from: number, to: number, t: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-interface Shot { at: number; ease: number; fov: number; eye: (t: number) => THREE.Vector3; look: (t: number) => THREE.Vector3 }
+/** `half` metres on either side of the point looked at stay in view on any screen; narrow ones step `back` for it. */
+interface Shot { at: number; ease: number; fov: number; half?: number; back?: THREE.Vector3; eye: (t: number) => THREE.Vector3; look: (t: number) => THREE.Vector3 }
 
 /** The ending: each part has the stage to itself, and the camera turns to it. */
 export class Celebration {
@@ -99,6 +128,9 @@ export class Celebration {
   private readonly pen = new THREE.Vector2(0, 0);
   private readonly shells = Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, -99));
   private readonly tints = Array.from({ length: SLOTS }, () => new THREE.Vector4(1, 1, 1, RISE));
+  /** Second colour and shape of each burst, and how far it reaches. */
+  private readonly hearts = Array.from({ length: SLOTS }, () => new THREE.Vector4(1, 1, 1, 0));
+  private readonly reaches: number[] = Array(SLOTS).fill(30);
   private readonly sparks: THREE.Points;
   private readonly ink: THREE.Points;
   private readonly shards: THREE.Points;
@@ -109,8 +141,9 @@ export class Celebration {
   private readonly shots: Shot[];
   private fired = 0;
   private burst = false;
+  private turning = { index: -1, by: 0 };
 
-  constructor(private readonly shared: Uniforms, sleigh: Sleigh, private readonly moon: THREE.Vector3, private readonly brief: boolean, private readonly boom: () => void) {
+  constructor(private readonly shared: Uniforms, sleigh: Sleigh, private readonly moon: THREE.Vector3, private readonly brief: boolean) {
     const rnd = rng(88);
     const points = (attributes: Record<string, [number[], number]>, vertexShader: string, fragmentShader: string, uniforms: Uniforms, defines = {}) => {
       const g = new THREE.BufferGeometry();
@@ -121,21 +154,19 @@ export class Celebration {
       return p;
     };
 
-    const dir: number[] = [];
-    const spark: number[] = [];
+    const seeds: number[] = [];
+    const slots: number[] = [];
     // Slots take turns, so that drawing fewer points thins every burst alike.
-    for (let i = 0; i < SPARKS * SLOTS; i++) {
-      const slot = i % SLOTS;
-      const k = Math.floor(i / SLOTS);
-      const y = rnd() * 2 - 1;
-      const a = rnd() * Math.PI * 2;
-      const ring = slot % 3 === 1 && k % 3 === 0;
-      const v = ring ? v3(Math.cos(a), 0.35 * Math.sin(a), Math.sin(a)).multiplyScalar(1.35) : v3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
-      v.multiplyScalar(ring ? 1 : k % 4 === 0 ? 0.3 + 0.5 * rnd() : 0.86 + 0.14 * rnd());
-      dir.push(v.x, v.y, v.z);
-      spark.push(slot, rnd(), [33, 28, 21][slot % 3]);
+    for (let k = 0; k < COMETS; k++) {
+      for (let slot = 0; slot < SLOTS; slot++) {
+        const comet = [(k + rnd()) / COMETS, rnd(), rnd()];
+        for (let tail = 0; tail < TAIL; tail++) {
+          seeds.push(...comet, tail);
+          slots.push(slot);
+        }
+      }
     }
-    this.sparks = points({ position: [dir, 3], aDir: [dir, 3], aSpark: [spark, 3] }, glsl.fireworkVertex, glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;"), { uShell: { value: this.shells }, uTint: { value: this.tints } }, { SLOTS });
+    this.sparks = points({ position: [Array(slots.length * 3).fill(0), 3], aSeed: [seeds, 4], aSlot: [slots, 1] }, glsl.fireworkVertex, glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;"), { uShell: { value: this.shells }, uTint: { value: this.tints }, uHeart: { value: this.hearts }, uReach: { value: this.reaches } }, { SLOTS });
     this.ink = points({ position: [this.text.ink, 3], aAt: [this.text.marks, 1] }, glsl.inkVertex, glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;"), { uPen: { value: this.pen } });
     this.shards = points({ position: [Array(24).fill(0), 3], aSize: [Array(8).fill(0), 1] }, glsl.shardVertex, glsl.shardFragment, {});
     this.glitter = new Trail(shared, 700, 1.5, 0.3);
@@ -152,19 +183,34 @@ export class Celebration {
       this.group.add(mesh);
       return mesh;
     });
-    this.drops = Array.from({ length: GIFTS * 3 }, () => ({ x: (rnd() - 0.5) * 38, z: -118 - rnd() * 34, from: CUES.gifts + 0.6 + rnd() * 5, speed: 4.6 + rnd() * 1.8, spin: rnd() * 6, size: 0.8 + rnd() * 0.7 }));
+    this.drops = Array.from({ length: GIFTS * 3 }, () => ({ x: (rnd() - 0.5) * 38, z: -118 - rnd() * 34, from: CUES.gifts + 0.6 + rnd() * 3, speed: 4.6 + rnd() * 1.8, spin: rnd() * 6, size: 0.8 + rnd() * 0.7 }));
 
     const front = (t: number) => { const a = -0.22 + t * 0.022; return v3(-Math.sin(a) * 30, 8.5 + t * 0.12, PLAZA.z + Math.cos(a) * 30); };
+    /** Once round the tree and up, so that the town turns past instead of the visitor turning on the spot. */
+    const round = (t: number) => smoothstep(CUES.wave - 4.6, CUES.wave + 6, t);
+    const orbit = (t: number) => {
+      const k = round(t);
+      const a = -0.22 + (CUES.wave - 4.6) * 0.022 + 2.8 * k;
+      // Inside the ring of houses until it is above their roofs.
+      const r = lerp(30, 54, k) - 20 * Math.sin(k * Math.PI);
+      return v3(-Math.sin(a) * r, lerp(46, 9.8, (1 - k) ** 2), PLAZA.z + Math.cos(a) * r);
+    };
     this.shots = [
-      { at: 0, ease: 5.6, fov: 62, eye: front, look: () => v3(0, 12.5, PLAZA.z) },
-      { at: CUES.wave - 1.5, ease: 3, fov: 66, eye: (t) => v3(-30 + (t - CUES.wave) * 0.5, 50, -186), look: () => v3(4, 4, -82) },
-      { at: CUES.writing - 1.9, ease: 2.6, fov: 64, eye: () => v3(0, 20, -120), look: () => v3(0, 68, -18) },
-      { at: CUES.fireworks - 1.9, ease: 3, fov: 66, eye: (t) => v3(0, 17 + (t - CUES.fireworks) * 0.12, -102), look: () => v3(0, 66, -222) },
-      { at: CUES.aurora - 1.6, ease: 3, fov: 78, eye: () => v3(0, 19.8, -102), look: (t) => v3(-66 + (t - CUES.aurora) * 7, 132, -196) },
-      { at: CUES.gifts - 1.9, ease: 3, fov: 66, eye: () => v3(0, 3.4, -108), look: () => v3(0, 13.5, PLAZA.z) },
-      { at: CUES.ride - 1.6, ease: 3.2, fov: 72, eye: () => sleigh.seat(this.course()), look: (t) => tourAt(t + 1.5).add(v3(0, -1.5, 0)).lerp(tourAt(t + 0.9).add(v3(0, 6, 0)), 0.5) },
+      { at: 0, ease: 5.8, fov: 62, eye: front, look: () => v3(0, 12.5, PLAZA.z) },
+      { at: CUES.wave - 4.6, ease: 2, fov: 66, eye: orbit, look: (t) => v3(4 * round(t), lerp(12.5, 4, round(t)), lerp(PLAZA.z, -96, round(t))) },
+      { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 60, back: v3(0, 3, -40), eye: () => v3(-12, 20, -122), look: () => v3(-1, 66, -18) },
+      { at: CUES.fireworks - 0.6, ease: 4, fov: 68, half: 58, back: v3(0, 3, -40), eye: (t) => v3(-13, 18 + (t - CUES.fireworks) * 0.1, -125), look: () => v3(0, 68, -20) },
+      { at: CUES.aurora - 1.2, ease: 4.4, fov: 78, eye: () => v3(-13, 20.3, -125), look: (t) => v3(34 - (t - CUES.aurora) * 7, 132, -36) },
+      { at: CUES.gifts - 1.6, ease: 4.6, fov: 66, eye: () => v3(-13, 5.5, -164), look: () => v3(-2, 12.5, -139) },
+      { at: CUES.landing + 0.4, ease: 4.6, fov: 68, eye: () => v3(-18.5, 18, -170), look: () => v3(-12, 15, -140) },
+      { at: CUES.boarding, ease: 2.7, fov: 72, eye: () => sleigh.seat(this.course()), look: (t) => tourAt(t + 1.5).add(v3(0, -1.5, 0)).lerp(tourAt(t + 0.9).add(v3(0, 6, 0)), 0.5) },
     ];
     this.group.visible = false;
+  }
+
+  /** The dots of light that make up the writing in the sky. */
+  writing(): THREE.Vector3[] {
+    return this.text.path.map((e) => e.p.clone());
   }
 
   get active(): boolean {
@@ -179,7 +225,8 @@ export class Celebration {
     this.start = from;
     this.t = at;
     this.leaving = Infinity;
-    this.fired = VOLLEYS.filter((v) => CUES.fireworks + 0.2 + v * BAR < at).length;
+    this.turning = { index: -1, by: 0 };
+    this.fired = VOLLEYS.filter((v) => v.at - RISE < at).length;
     this.burst = at > CUES.lit;
     for (const s of this.shells) s.w = -99;
     this.group.visible = true;
@@ -191,16 +238,17 @@ export class Celebration {
   }
 
   /** Moves everything on by `dt` seconds; undefined once it is over. `share` thins the sparks on slower devices. */
-  update(dt: number, share: number): Pose | undefined {
+  update(dt: number, share: number, aspect: number): Pose | undefined {
     const start = this.start!;
     this.t += dt;
     const { t } = this;
-    const end = this.brief ? CUES.writing : CUES.end;
+    const end = this.brief ? CUES.writing - 2.2 : CUES.end;
     if (t >= Math.min(end, this.leaving)) {
       this.start = undefined;
       this.group.visible = false;
       this.shared.uWave.value.set(0, 0);
       this.shared.uGrand.value.set(1, 0);
+      this.shared.uFlash.value.set(0, 0, 0);
       return undefined;
     }
     const time: number = this.shared.uTime.value;
@@ -211,37 +259,47 @@ export class Celebration {
     this.fire(time, share);
     this.rain(time, dt);
 
-    const pose = t < CUES.moon ? this.direct(start) : this.moonrise();
+    const pose = t < CUES.moon ? this.direct(start, aspect) : this.moonrise();
     this.flyStars(time, dt, pose);
     pose.fade *= smoothstep(0, 0.6, Math.min(end, this.leaving) - t);
     return pose;
   }
 
-  private direct(start: { eye: THREE.Vector3; yaw: number; pitch: number; fov: number }): Pose {
+  private direct(start: { eye: THREE.Vector3; yaw: number; pitch: number; fov: number }, aspect: number): Pose {
     const { t } = this;
     const index = this.shots.filter((s) => t >= s.at).length - 1;
     const shot = this.shots[index];
-    const view = (s: Shot) => { const eye = s.eye(t); return { eye, ...flat(eye, s.look(t)), fov: s.fov }; };
+    const view = (s: Shot) => {
+      const eye = s.eye(t);
+      const look = s.look(t);
+      if (s.back) eye.addScaledVector(s.back, smoothstep(1.2, 0.6, aspect));
+      const wide = s.half ? 2 * Math.atan(s.half / (eye.distanceTo(look) * aspect)) * (180 / Math.PI) : 0;
+      return { eye, ...flat(eye, look), fov: Math.max(s.fov, wide) };
+    };
     const from = index > 0 ? view(this.shots[index - 1]) : { ...start, eye: start.eye.clone() };
     const to = view(shot);
     const e = this.brief ? 1 : smoothstep(shot.at, shot.at + shot.ease, t);
     const eye = from.eye.clone().lerp(to.eye, e);
+    // The way round is settled when the scene changes; a half turn must not change its mind midway.
+    if (index !== this.turning.index) this.turning = { index, by: wrap(to.yaw - from.yaw) };
+    const by = this.turning.by + wrap(to.yaw - from.yaw - this.turning.by);
     if (index === 0) {
-      eye.y += Math.min(46, from.eye.distanceTo(to.eye) * 0.14) * Math.sin(e * Math.PI);
+      eye.y += clamp(from.eye.distanceTo(to.eye) * 0.14, 26, 46) * Math.sin(e * Math.PI);
       skirtCastle(eye);
     }
     return {
-      eye, yaw: turn(from.yaw, to.yaw, e), pitch: lerp(from.pitch, to.pitch, e), fov: lerp(from.fov, to.fov, e),
+      eye, yaw: from.yaw + by * e, pitch: lerp(from.pitch, to.pitch, e), fov: lerp(from.fov, to.fov, e),
       fade: 1 - smoothstep(CUES.moon - 0.9, CUES.moon - 0.1, t),
       aurora: smoothstep(CUES.aurora, CUES.aurora + 3.5, t) * (1 - smoothstep(CUES.gifts - 1.5, CUES.gifts + 1, t)),
-      skyward: t > CUES.writing && t < CUES.gifts - 1.9,
+      skyward: t > CUES.writing + 2 && t < CUES.gifts - 1.6,
+      free: smoothstep(CUES.ride, CUES.ride + 1.5, t) * (1 - smoothstep(CUES.moon - 2.6, CUES.moon - 0.9, t)),
     };
   }
 
   /** A long lens from the summit: the team crosses the moon. */
   private moonrise(): Pose {
     const eye = v3(SUMMIT.x, SUMMIT.y + 5, SUMMIT.z);
-    return { eye, ...flat(eye, eye.clone().add(this.moon)), fov: 19, fade: smoothstep(CUES.moon, CUES.moon + 1, this.t), aurora: 0, skyward: true };
+    return { eye, ...flat(eye, eye.clone().add(this.moon)), fov: 19, fade: smoothstep(CUES.moon, CUES.moon + 1, this.t), aurora: 0, skyward: true, free: 0 };
   }
 
   /** Where the sleigh flies while it takes part; out of sight while others have the stage. */
@@ -254,11 +312,11 @@ export class Celebration {
         const side = v3(0, 1, 0).cross(this.moon).normalize();
         return v3(SUMMIT.x, SUMMIT.y + 5, SUMMIT.z).addScaledVector(this.moon, 460).addScaledVector(side, lerp(120, -120, s)).add(v3(0, 9 * Math.sin(s * Math.PI) - 5, 0));
       }
-      if (t > CUES.ride - 5) return tourAt(when);
+      if (t > CUES.landing) return tourAt(when);
       if (t > CUES.writing - 2 && t < CUES.fireworks) return this.penAt(when);
       if (t > CUES.gifts - 0.5 && t < CUES.gifts + 6) {
         const s = (when - CUES.gifts + 0.5) / 6.5;
-        return v3(lerp(-95, 95, s), 40 + 8 * s, PLAZA.z + 6 - 26 * Math.sin(s * Math.PI));
+        return v3(lerp(-95, 95, s), 44 + 6 * s, PLAZA.z + 34 - 12 * Math.sin(s * Math.PI));
       }
       return AWAY.clone();
     };
@@ -306,29 +364,40 @@ export class Celebration {
     where.needsUpdate = size.needsUpdate = true;
   }
 
-  private launch(slot: number, x: number, y: number, z: number, tint: [number, number, number], rise: number): void {
+  private launch(slot: number, { form, x, y, tint, heart, reach }: Omit<Volley, "at">, z: number, rise: number): void {
     this.shells[slot].set(x, y, z, this.shared.uTime.value);
     this.tints[slot].set(...tint, rise);
+    this.hearts[slot].set(...heart, form);
+    this.reaches[slot] = reach;
   }
 
   private fire(time: number, share: number): void {
     const { t } = this;
     if (!this.burst && t > CUES.lit) {
       this.burst = true;
-      this.launch(0, TREETOP.x, TREETOP.y, TREETOP.z, [0.7, 0.85, 1], 0);
+      this.launch(0, { form: FORM.flower, x: TREETOP.x, y: TREETOP.y, tint: PEARL, heart: GOLD, reach: 24 }, TREETOP.z, 0);
     }
-    while (this.fired < VOLLEYS.length && t > CUES.fireworks + 0.2 + VOLLEYS[this.fired] * BAR) {
+    while (this.fired < VOLLEYS.length && t > VOLLEYS[this.fired].at - RISE) {
       const n = this.fired++;
-      this.launch(n % SLOTS, Math.sin(n * 2.4) * 62, 82 + 24 * Math.sin(n * 1.7 + 1), -216 - 14 * Math.cos(n * 3.1), TINTS[(n * 5) % TINTS.length], RISE);
-      this.boom();
+      this.launch(n % SLOTS, VOLLEYS[n], -14 - 8 * Math.cos(n * 3.1), RISE);
     }
-    this.sparks.visible = this.shells.some((s) => time - s.w < 4);
-    this.sparks.geometry.setDrawRange(0, SLOTS * Math.ceil(SPARKS * share));
+    // For a moment sky, snow and town take on the colour of whatever has just burst.
+    const flash: THREE.Vector3 = this.shared.uFlash.value.set(0, 0, 0);
+    this.shells.forEach((s, i) => {
+      const since = time - s.w - this.tints[i].w;
+      if (since < 0 || since > 4) return;
+      const long = this.hearts[i].w === FORM.falls || this.hearts[i].w === FORM.willow;
+      const power = 0.55 * smoothstep(0, 0.07, since) * Math.exp(-since * (long ? 1.1 : 2.4));
+      flash.add(v3(this.tints[i].x, this.tints[i].y, this.tints[i].z).multiplyScalar(power));
+    });
+    flash.clampLength(0, 1.5);
+    this.sparks.visible = this.shells.some((s) => time - s.w < 5.5);
+    this.sparks.geometry.setDrawRange(0, SLOTS * TAIL * Math.ceil(COMETS * share));
   }
 
   private rain(time: number, dt: number): void {
     const { t } = this;
-    const on = t > CUES.gifts && t < CUES.ride + 1;
+    const on = t > CUES.gifts && t < CUES.boarding;
     const m = new THREE.Matrix4();
     const turned = new THREE.Euler();
     this.presents.forEach((mesh) => { mesh.visible = on; });

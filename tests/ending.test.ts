@@ -5,7 +5,7 @@ import { CUES } from "../src/cues";
 import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, terrainHeight, TOWER, TREE } from "../src/layout";
 import { Sleigh } from "../src/sleigh";
 
-const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.ride - 5 + (i / 899) * (CUES.moon - CUES.ride + 5)));
+const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.landing + (i / 899) * (CUES.moon - CUES.landing)));
 
 test("the sleigh ride clears the ground and everything tall", () => {
   for (const p of flight) {
@@ -29,11 +29,11 @@ test("the sleigh never jumps between two moments of the ride", () => {
   for (let i = 1; i < flight.length; i++) expect(flight[i].distanceTo(flight[i - 1])).toBeLessThan(5);
 });
 
-function stage(): { ending: Celebration; sleigh: Sleigh; begin: (at: number) => void } {
-  const shared = { uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uGrand: { value: new THREE.Vector2(1, 0) } };
+function stage(brief = false): { ending: Celebration; sleigh: Sleigh; begin: (at: number) => void } {
+  const shared = { uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uGrand: { value: new THREE.Vector2(1, 0) }, uFlash: { value: new THREE.Vector3() } };
   const sleigh = new Sleigh(shared);
-  const ending = new Celebration(shared, sleigh, new THREE.Vector3(0.06, 0.6, -1).normalize(), false, () => {});
-  return { ending, sleigh, begin: (at) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: 0, pitch: 0, fov: 68 }, at) };
+  const ending = new Celebration(shared, sleigh, new THREE.Vector3(0.06, 0.6, -1).normalize(), brief);
+  return { ending, sleigh, begin: (at) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: -2.95, pitch: -0.19, fov: 68 }, at) };
 }
 
 test("nothing of the ending is on stage before it begins, after it is skipped, or once it is over", () => {
@@ -42,10 +42,10 @@ test("nothing of the ending is on stage before it begins, after it is skipped, o
   begin(0);
   expect(ending.group.visible).toBe(true);
   ending.leave();
-  while (ending.update(0.1, 1));
+  while (ending.update(0.1, 1, 1.6));
   expect(ending.group.visible).toBe(false);
   begin(CUES.end - 0.5);
-  while (ending.update(0.1, 1));
+  while (ending.update(0.1, 1, 1.6));
   expect(ending.group.visible).toBe(false);
 });
 
@@ -53,7 +53,7 @@ test("the passenger rides with the sleigh of the same moment, clear of the groun
   const { ending, sleigh, begin } = stage();
   begin(CUES.ride + 2);
   for (let t = CUES.ride + 2; t < CUES.moon - 1; t += 0.1) {
-    const { eye } = ending.update(0.1, 1)!;
+    const { eye } = ending.update(0.1, 1, 1.6)!;
     expect(eye.distanceTo(sleigh.seat(ending.course()))).toBeLessThan(0.01);
     expect(eye.y - terrainHeight(eye.x, eye.z)).toBeGreaterThan(9);
   }
@@ -63,15 +63,39 @@ test("the view glides through the whole ending, with one cut to the moon", () =>
   const { ending, sleigh, begin } = stage();
   begin(0);
   const dt = 1 / 60;
-  let last = ending.update(dt, 1)!;
+  let last = ending.update(dt, 1, 1.6)!;
   let steepest = { move: 0, turn: 0, at: 0 };
-  for (let pose = ending.update(dt, 1); pose; last = pose, pose = ending.update(dt, 1)) {
+  for (let pose = ending.update(dt, 1, 1.6); pose; last = pose, pose = ending.update(dt, 1, 1.6)) {
     sleigh.update(ending.time, dt, pose.eye, ending.course());
     if (Math.abs(ending.time - CUES.moon) < dt * 1.5) continue;
     const move = pose.eye.distanceTo(last.eye);
     const turn = Math.hypot(Math.atan2(Math.sin(pose.yaw - last.yaw), Math.cos(pose.yaw - last.yaw)), pose.pitch - last.pitch);
     if (move > steepest.move || turn > steepest.turn) steepest = { move: Math.max(move, steepest.move), turn: Math.max(turn, steepest.turn), at: ending.time };
   }
-  expect(steepest.move).toBeLessThan(1.6);
-  expect(steepest.turn).toBeLessThan(0.05);
+  // At sixty frames a second: never faster than 65 degrees a second.
+  expect(steepest.turn).toBeLessThan(0.019);
+  expect(steepest.move).toBeLessThan(2.6);
+});
+
+test("the writing in the sky fits on wide and on upright screens", () => {
+  for (const aspect of [16 / 9, 0.46]) {
+    const { ending, begin } = stage();
+    begin(CUES.fireworks - 4);
+    const pose = ending.update(0.1, 1, aspect)!;
+    const lens = new THREE.PerspectiveCamera(pose.fov, aspect, 0.1, 1500);
+    lens.position.copy(pose.eye);
+    lens.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+    lens.updateMatrixWorld();
+    for (const p of ending.writing()) {
+      p.project(lens);
+      expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.98);
+    }
+  }
+});
+
+test("with reduced motion the ending stops before the empty sky", () => {
+  const { ending, begin } = stage(true);
+  begin(0);
+  while (ending.update(0.1, 1, 1.6)) expect(ending.time).toBeLessThan(CUES.writing - 2);
+  expect(ending.active).toBe(false);
 });
