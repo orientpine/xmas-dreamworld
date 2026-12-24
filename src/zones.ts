@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { backdrop, castle } from "./backdrop";
+import { backdrop } from "./backdrop";
 import { church, cottage, floatingRock, lampPost, pine, snowman, townhouse, type TownhouseOptions } from "./buildings";
+import { castle } from "./castle";
 import { gift, grandTree, grandWreath, lightWriting, star } from "./festive";
 import { Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
-import { ASCENT, ascentPoint, BALL, BRIDGE, bridgeHeight, fieldAt, HANGING, iceAt, PLAZA, roadX, SUMMIT, surfaceAt, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
+import { ASCENT, ascentPoint, BALL, BRIDGE, bridgeHeight, CASTLE, fieldAt, HANGING, iceAt, PLAZA, roadX, SUMMIT, surfaceAt, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
 import { noise2 } from "./noise";
 
 export interface Circle { x: number; z: number; r: number }
@@ -11,6 +12,7 @@ export interface Circle { x: number; z: number; r: number }
 export interface Shade { x: number; z: number; r: number; h: number }
 
 export interface Zone {
+  landmark?: boolean;
   build: (b: Builder, solids: Circle[], shades: Shade[]) => void;
 }
 
@@ -296,10 +298,9 @@ function hanging(b: Builder): void {
       b.wire(v3(Math.cos(a) * 13, 6.7, Math.sin(a) * 13), v3(Math.cos(c) * 13, 6.7, Math.sin(c) * 13), 1.2);
     }
   });
-  castle(b, 0, HANGING.y + 15, HANGING.z, 0.95, 0.1);
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2;
-    const r = 20 + b.rnd() * 14;
+    const r = 32 + b.rnd() * 10;
     pine(b, Math.cos(a) * r, HANGING.y + 10.5 - r * 0.12, HANGING.z + Math.sin(a) * r, 5 + b.rnd() * 5, 60, i % 2 ? PARTY : WARM);
   }
   // Lantern threads fall from the village towards the ice.
@@ -548,4 +549,5 @@ export const ZONES: Zone[] = [
   { build: hanging },
   { build: ornament },
   { build: (b, solids) => { finale(b, solids); ascent(b); snowfield(b, solids); markers(b); } },
+  { landmark: true, build: (b) => b.within(place(CASTLE.x, CASTLE.y, CASTLE.z, CASTLE.yaw, CASTLE.scale), () => castle(b)) },
 ];

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Ground, Sound } from "./audio";
 import { Controls } from "./controls";
 import { Guide } from "./guide";
-import { BALL, BRIDGE, bridgeHeight, confine, iceAt, SUMMIT, surfaceAt, terrainHeight, TREE, VIEWPOINTS, wetAt } from "./layout";
+import { BALL, BRIDGE, bridgeHeight, CASTLE, confine, iceAt, SUMMIT, surfaceAt, terrainHeight, TREE, VIEWPOINTS, wetAt } from "./layout";
 import { clamp, lerp, noiseTexture, smoothstep } from "./noise";
 import { Panorama } from "./panorama";
 import { Post } from "./post";
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
   /** The climax: from the moon, past the golden clouds, to every light of the way here. */
   const REVEAL = 13;
   const GRACE = 2;
-  const PANORAMA = { yaw: -2.95, pitch: -0.24 };
+  const PANORAMA = { yaw: -2.95, pitch: -0.19 };
   let reveal: { t: number; yaw: number; pitch: number; from: THREE.Vector3 } | undefined;
   const openView = () => {
     const turn = Math.PI * 2;
@@ -201,10 +201,13 @@ async function main(): Promise<void> {
     const rise = Math.min(46, 6 + f.from.distanceTo(spots[f.to]) * 0.14);
     feet.lerpVectors(f.from, spots[f.to], e);
     feet.y += rise * Math.sin(e * Math.PI);
+    // High flights sweep round the castle instead of through it, with a glance at its walls.
+    const beside = smoothstep(135, 25, Math.abs(feet.z - CASTLE.z)) * smoothstep(45, 68, feet.y);
+    feet.x -= 74 * beside;
     const out = smoothstep(0, 0.35, f.t);
     const home = smoothstep(0.6, 1, f.t);
     const along = lerp(f.yaw, f.heading, out);
-    controls.yaw = lerp(along, nearestTurn(f.heading, v.yaw), home);
+    controls.yaw = lerp(along, nearestTurn(f.heading, v.yaw), home) - 0.5 * beside * Math.sign(Math.cos(f.heading));
     controls.pitch = lerp(lerp(f.pitch, -0.2, out), v.pitch, home);
     if (f.t < 1) return;
     feet.copy(spots[f.to]);

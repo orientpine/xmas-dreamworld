@@ -6,6 +6,8 @@ export const TOWER = { x: 16, z: -161 };
 export const LAKE = { z: -280, rx: 62, rz: 67 };
 export const BRIDGE = { from: -210, to: -350, height: 14, half: 2.5 };
 export const HANGING = { y: 78, z: -284 };
+/** The winter castle on top of the hanging village's isle; its gate looks towards the summit. */
+export const CASTLE = { x: 0, y: 97, z: -284, yaw: Math.PI - 0.3, scale: 1.06 };
 export const BALL = { y: 16, z: -392, r: 26 };
 export const TREE = { y: -16, z: -548, h: 98, r: 34 };
 /** Spiral of light that climbs one full turn beside the great tree and ends on the summit isle. */
