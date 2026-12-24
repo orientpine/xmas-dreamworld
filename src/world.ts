@@ -73,9 +73,9 @@ const CELL = { x: 160, y: 400, z: 64 };
 const cellOf = (x: number, y: number, z: number) => `${Math.floor(x / CELL.x + 0.5)}:${Math.floor(y / CELL.y)}:${Math.floor(z / CELL.z)}`;
 
 /** One cell of a zone: its main shapes, and the small trim that is dropped with distance. */
-interface Tile { main?: THREE.Mesh; trim?: THREE.Mesh; bounds: THREE.Sphere }
+interface Tile { main?: THREE.Mesh; trim?: THREE.Mesh; bounds: THREE.Sphere; landmark: boolean }
 /** One cell of bulbs in shuffled order, so that any leading part covers the cell evenly. */
-interface Glitter { points: THREE.Points; total: number; share: number; bounds: THREE.Sphere }
+interface Glitter { points: THREE.Points; total: number; share: number; bounds: THREE.Sphere; landmark: boolean }
 
 /** Cuts a zone into cells, so that what is behind the camera or far away costs nothing. */
 function tiles(b: Builder, glow: Float32Array, material: THREE.ShaderMaterial): Tile[] {
@@ -111,7 +111,7 @@ function tiles(b: Builder, glow: Float32Array, material: THREE.ShaderMaterial): 
       return new THREE.Mesh(g, material);
     };
     const meshes = { main: part(main), trim: part(trim) };
-    return { ...meshes, bounds: (meshes.main ?? meshes.trim)!.geometry.boundingSphere! };
+    return { ...meshes, bounds: (meshes.main ?? meshes.trim)!.geometry.boundingSphere!, landmark: b.landmark };
   });
 }
 
@@ -134,7 +134,7 @@ function glitter(b: Builder, material: THREE.ShaderMaterial): Glitter[] {
     g.setAttribute("aBob", gather(b.bBob, 2));
     g.computeBoundingSphere();
     const points = new THREE.Points(g, material);
-    const entry: Glitter = { points, total: order.length, share: 1, bounds: g.boundingSphere! };
+    const entry: Glitter = { points, total: order.length, share: 1, bounds: g.boundingSphere!, landmark: b.landmark };
     points.onBeforeRender = () => {
       material.uniforms.uBoost.value = entry.share ** -0.75;
       material.uniformsNeedUpdate = true;
@@ -309,7 +309,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
 
   for (const [i, zone] of ZONES.entries()) {
     await report();
-    const b = new Builder(1200 + i * 17);
+    const b = new Builder(1200 + i * 17, zone.landmark);
     zone.build(b, solids, shades);
     builders.push(b);
   }
@@ -378,13 +378,15 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
 
   const gap = (eye: THREE.Vector3, s: THREE.Sphere) => eye.distanceTo(s.center) - s.radius;
   const prune: World["prune"] = (eye, { scenery: share, reach, detail }) => {
-    for (const { main, trim, bounds } of structures) {
+    // A landmark is large enough for its trim to show from much farther than a door wreath.
+    const landmarkDetail = reach * 0.5;
+    for (const { main, trim, bounds, landmark } of structures) {
       const away = gap(eye, bounds);
-      if (main) main.visible = away < reach;
-      if (trim) trim.visible = away < detail;
+      if (main) main.visible = landmark || away < reach;
+      if (trim) trim.visible = away < (landmark ? landmarkDetail : detail);
     }
     for (const s of sparks) {
-      s.share = Math.min(1, Math.max(0.1, detail / Math.max(1, gap(eye, s.bounds))));
+      s.share = Math.min(1, Math.max(0.1, (s.landmark ? landmarkDetail : detail) / Math.max(1, gap(eye, s.bounds))));
       s.points.geometry.setDrawRange(0, Math.ceil(s.total * s.share));
     }
     for (const { mesh, simple, total } of blocks) {

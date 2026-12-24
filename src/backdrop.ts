@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
+import { castleOutline, keepOutline } from "./castle";
 import { terrainHeight } from "./layout";
 import { lerp, noise2, smoothstep } from "./noise";
 
@@ -71,25 +72,6 @@ function valley(b: Builder): void {
   }
 }
 
-export function castle(b: Builder, x: number, y: number, z: number, s: number, haze: number): void {
-  const yaw = Math.atan2(-x, -235 - z);
-  b.within(new THREE.Matrix4().makeRotationY(yaw).scale(v3(s, s, s)).setPosition(x, y, z), () => {
-    b.mesh(new THREE.BoxGeometry(26, 11, 9).translate(0, 5.5, 0), STONE, MAT.far, haze);
-    const towers: [number, number, number, number][] = [[-14, 1, 3, 19], [14, 1, 3, 22], [-6, -2, 3.4, 29], [6.5, -1, 3, 25], [0.5, -4, 4.4, 40]];
-    for (const [tx, tz, r, h] of towers) {
-      b.mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 18, 4).translate(tx, h / 2, tz), STONE, MAT.far, haze);
-      b.mesh(new THREE.ConeGeometry(r * 1.35, r * 4, 18, 3).translate(tx, h + r * 2, tz), SNOW, MAT.far, haze);
-      b.bulb(v3(tx, h + r * 4.2, tz), [1, 0.6, 0.24], 1.5 * s, BULB.far, 0.5, 0);
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2;
-        b.bulb(v3(tx + Math.cos(a) * r * 1.3, h + 0.2, tz + Math.sin(a) * r * 1.3), b.pick(WARM), 0.5 * s, BULB.far, b.rnd(), 0);
-      }
-      for (let q = 5; q < h - 2; q += 4.5) b.bulb(v3(tx + (b.rnd() - 0.5) * r, q, tz + r + 0.4), b.pick(WARM), 0.8 * s, BULB.far, b.rnd(), 0);
-    }
-    for (let k = -5; k <= 5; k++) b.bulb(v3(k * 2.3, 5.2, 4.9), b.pick(WARM), 0.7 * s, BULB.far, b.rnd(), 0);
-  });
-}
-
 /** Breaks up a smooth rock with bumps, leaving its seams closed. */
 function rough(g: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
   const p = g.getAttribute("position") as THREE.BufferAttribute;
@@ -105,20 +87,7 @@ function isle(b: Builder, x: number, y: number, z: number, s: number, haze: numb
     b.within(new THREE.Matrix4().makeRotationY(b.rnd() * 6).scale(v3(s, s, s)).setPosition(x, y, z), () => {
       b.mesh(rough(new THREE.ConeGeometry(11, 17, 26, 8).rotateX(Math.PI).translate(0, -8.5, 0), 1.5), STONE, MAT.far, haze);
       b.mesh(new THREE.SphereGeometry(11.3, 26, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.16, 1), SNOW, MAT.far, haze);
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.26 + b.rnd() * 0.5;
-        const r = k === 0 ? 0 : 6.2;
-        const h = k === 0 ? 9 : 3 + b.rnd() * 2.5;
-        const w = k === 0 ? 4 : 3;
-        const px = Math.cos(a) * r;
-        const pz = Math.sin(a) * r;
-        b.mesh(new THREE.BoxGeometry(w, h, w).translate(px, 1.2 + h / 2, pz), STONE, MAT.far, haze);
-        b.mesh(new THREE.ConeGeometry(w * 0.95, w * 1.5, 4).rotateY(Math.PI / 4).translate(px, 1.2 + h + w * 0.75, pz), SNOW, MAT.far, haze);
-        for (const e of [-1, 1]) {
-          b.bulb(v3(px + (e * w) / 2 + e * 0.2, 1.2 + h * 0.55, pz), b.pick(WARM), 0.75 * s, BULB.far, b.rnd(), 0);
-          b.bulb(v3(px, 1.2 + h * 0.4, pz + (e * w) / 2 + e * 0.2), b.pick(WARM), 0.75 * s, BULB.far, b.rnd(), 0);
-        }
-      }
+      keepOutline(b, s, haze);
       for (let k = 0; k < 22; k++) { const a = (k / 22) * Math.PI * 2; b.bulb(v3(Math.cos(a) * 11.2, 0.8, Math.sin(a) * 11.2), b.pick(WARM), 0.45 * s, BULB.far, b.rnd(), 0); }
       for (let q = 0; q < 12; q++) b.bulb(v3(0, -18 - q * 1.8, 0), b.pick(ICY), 0.5 * s * (1 - q / 15), BULB.farChase, q / 12, 0);
     });
@@ -161,7 +130,8 @@ export function backdrop(b: Builder): void {
   for (const [a, layer, s] of seats) {
     const r = RANGES[layer];
     const p = around(a, r.away + 34);
-    castle(b, p.x, ridge(r, a) * 0.84 - 9 * s, p.z, s, r.haze * 0.8 + 0.08);
+    const seat = new THREE.Matrix4().makeRotationY(Math.atan2(-p.x, -235 - p.z)).scale(v3(s, s, s)).setPosition(p.x, ridge(r, a) * 0.84 - 9 * s, p.z);
+    b.within(seat, () => castleOutline(b, s, r.haze * 0.8 + 0.08));
   }
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2 + b.rnd() * 0.2;

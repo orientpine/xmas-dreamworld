@@ -39,7 +39,8 @@ export class Builder {
   private readonly stack: Transform[] = [];
   private bob: [number, number] = [0, 0];
 
-  constructor(seed: number) {
+  /** A landmark keeps its shape and its lights at any distance. */
+  constructor(seed: number, readonly landmark = false) {
     this.rnd = rng(seed);
   }
 
@@ -48,6 +49,14 @@ export class Builder {
     this.stack.push(transform instanceof THREE.Matrix4 ? (v) => void v.applyMatrix4(transform) : transform);
     body();
     this.stack.pop();
+  }
+
+  /** Everything made in `body` is small trim. */
+  fine(body: () => void): void {
+    const before = this.trim;
+    this.trim = true;
+    body();
+    this.trim = before;
   }
 
   floating(amplitude: number, phase: number, body: () => void): void {
@@ -163,9 +172,7 @@ export class Builder {
     const curve = new THREE.CatmullRomCurve3(path, false, "centripetal");
     const length = curve.getLength();
     if (leafy) {
-      this.trim = true;
-      this.mesh(new THREE.TubeGeometry(curve, Math.max(2, Math.round(length / 0.7)), spread * 0.75, 4), [0.012, 0.03, 0.028], MAT.foliage);
-      this.trim = false;
+      this.fine(() => this.mesh(new THREE.TubeGeometry(curve, Math.max(2, Math.round(length / 0.7)), spread * 0.75, 4), [0.012, 0.03, 0.028], MAT.foliage));
     }
     const count = Math.round(length * density);
     for (let i = 0; i < count; i++) {
