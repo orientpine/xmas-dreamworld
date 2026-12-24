@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { backdrop } from "./backdrop";
-import { church, cottage, floatingRock, lampPost, pine, snowman, townhouse, type TownhouseOptions } from "./buildings";
+import { church, cottage, floatingRock, lampPost, lantern, pine, snowman, townhouse, type TownhouseOptions } from "./buildings";
 import { castle } from "./castle";
 import { gift, grandTree, grandWreath, lightWriting, star } from "./festive";
 import { Builder, BULB, ICY, MAT, PARTY, type RGB, v3, WARM } from "./builder";
@@ -26,6 +26,8 @@ function hangingBauble(b: Builder, x: number, y: number, z: number, r: number): 
     b.ball(r, x, y, z, b.pick(BAUBLES), MAT.chrome, 26);
     b.mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.24, r * 0.25, 12).translate(x, y + r * 1.06, z), [0.8, 0.5, 0.15], MAT.chrome);
     b.rod(v3(x, y + r, z), v3(x, y + r + 60, z), 0.02, [0.03, 0.04, 0.09], MAT.glow, 3);
+    b.mesh(new THREE.TorusGeometry(r * 0.16, r * 0.035, 5, 14).translate(x, y + r * 1.3, z), [0.8, 0.5, 0.15], MAT.chrome);
+    for (const e of [-0.42, 0.42]) b.mesh(new THREE.TorusGeometry(r * Math.sqrt(1 - e * e) * 1.005, r * 0.028, 4, 30).rotateX(Math.PI / 2).translate(x, y + r * e, z), [0.9, 0.6, 0.22], MAT.chrome);
     const belt: THREE.Vector3[] = [];
     for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI * 2; belt.push(v3(x + Math.cos(a) * r * 1.02, y + Math.sin(a * 2) * r * 0.12, z + Math.sin(a) * r * 1.02)); }
     b.garland(belt, { density: 5, spread: 0.03, leafy: false });
@@ -144,7 +146,8 @@ function plaza(b: Builder, solids: Circle[], shades: Shade[]): void {
     const r = radius(t) + 1 + b.rnd() ** 2 * 7;
     b.bulb(v3(cx + Math.cos(a) * r, 2 + t * H * 1.1, cz + Math.sin(a) * r).add(sway(t)), b.pick(WARM), 0.09 + b.rnd() * 0.1, BULB.twinkle, b.rnd(), 0);
   }
-  b.bulb(helix(1, 0, 0).setY(H + 2), [1, 0.75, 0.4], 3.2, BULB.twinkle, 0.5);
+  const tip = helix(1, 0, 0);
+  star(b, tip.x, H + 3, tip.z, 2.6);
   b.mesh(new THREE.CylinderGeometry(6.6, 7, 0.55, 40).translate(cx, 0.25, cz), [0.5, 0.6, 0.85], MAT.snow);
   solids.push({ x: cx, z: cz, r: 7.1 });
   shades.push({ x: cx, z: cz, r: 2.5, h: 60 });
@@ -238,6 +241,8 @@ function lake(b: Builder): void {
       if (len > 0.25) b.mesh(new THREE.ConeGeometry(0.1 + len * 0.045, len, 6).rotateX(Math.PI).translate(x * (0.7 + b.rnd() * 0.3), y - 0.3 - len / 2, at(u)), [0.35, 0.6, 0.95], MAT.ice);
     }
   }
+  // Snow banked along both edges of the deck.
+  for (const s of [-1, 1]) b.sheet(70, 3, (u, v) => [s * half * (0.8 + 0.27 * v), deck(u) + 0.03 + (0.16 + 0.12 * noise2(u * 60, s * 5)) * Math.sin(v * Math.PI), at(u)], [0.6, 0.7, 0.95], MAT.snow);
   // Leaping ice arcs carry the deck.
   for (const u of [0.2, 0.35, 0.5, 0.65, 0.8]) {
     const z = at(u);
@@ -413,10 +418,7 @@ function finale(b: Builder, solids: Circle[]): void {
     const pz = -428 - k * 4.6;
     for (const s of [-1, 1]) {
       const x = s * 3.6;
-      const gy = terrainHeight(x, pz);
-      b.box(0.34, 0.5, 0.34, x, gy, pz, [1, 0.5, 0.16], MAT.glow, 2);
-      b.box(0.44, 0.12, 0.44, x, gy + 0.5, pz, [0.62, 0.72, 0.95], MAT.snow, 2);
-      b.bulb(v3(x, gy + 0.3, pz), [1, 0.48, 0.14], 0.8, BULB.twinkle, 0.5, 2);
+      lantern(b, x, terrainHeight(x, pz) + 0.08, pz, 1.2);
     }
   }
   snowman(b, -4.6, terrainHeight(-4.6, -469) - 0.05, -469, 1, Math.PI * 0.95);
@@ -460,10 +462,7 @@ function ascent(b: Builder): void {
   snowman(b, -6.9, top(-6.9, -476.2), -476.2, 0.95, 0.35);
   snowman(b, -5.8, top(-5.8, -476.8), -476.8, 0.66, 0.2);
   for (const [x, z] of [[-7.6, -470.6], [-6.7, -473], [-5, -474.6], [-3.6, -478.4], [-11.6, -468.4], [-7.6, -479.6]]) {
-    const y = top(x, z);
-    b.box(0.3, 0.42, 0.3, x, y, z, [1, 0.5, 0.16], MAT.glow, 2);
-    b.box(0.4, 0.1, 0.4, x, y + 0.42, z, [0.62, 0.72, 0.95], MAT.snow, 2);
-    b.bulb(v3(x, y + 0.26, z), [1, 0.48, 0.14], 0.6, BULB.twinkle, 0.5, 2);
+    lantern(b, x, top(x, z) + 0.08, z, 1);
   }
 }
 
@@ -491,9 +490,7 @@ function snowfield(b: Builder, solids: Circle[]): void {
       const z = middle + s * 1.7;
       const y = terrainHeight(x, z);
       b.rod(v3(x, y - 0.2, z), v3(x, y + 0.95, z), 0.035, iron, MAT.wood);
-      b.box(0.24, 0.32, 0.24, x, y + 0.95, z, [1, 0.42, 0.1], MAT.glow, 2);
-      b.box(0.34, 0.1, 0.34, x, y + 1.27, z, [0.62, 0.72, 0.95], MAT.snow, 2);
-      b.bulb(v3(x, y + 1.1, z), WARM[1], 0.7, BULB.twinkle, b.rnd(), 2.4);
+      lantern(b, x, y + 1, z, 0.85);
     }
   }
   const tree = { x: 33, z: -436.6 };

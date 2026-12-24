@@ -24,8 +24,8 @@ export function gift(b: Builder, x: number, y: number, z: number, s: number, yaw
   b.within(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z), () => {
     b.box(s, h, s, 0, 0, 0, paper, MAT.plaster, 9);
     b.box(s * 1.05, h * 0.16, s * 1.05, 0, h * 0.9, 0, paper, MAT.plaster, 9);
-    b.box(s * 1.07, h * 1.07, s * 0.16, 0, 0, 0, ribbon, MAT.plaster, 9);
-    b.box(s * 0.16, h * 1.07, s * 1.07, 0, 0, 0, ribbon, MAT.plaster, 9);
+    b.box(s * 1.07, h * 1.07, s * 0.16, 0, 0, 0, ribbon, MAT.chrome, 9);
+    b.box(s * 0.16, h * 1.07, s * 1.07, 0, 0, 0, ribbon, MAT.chrome, 9);
     bow(b, 0, h * 1.12, 0, s * 0.3, ribbon);
   });
 }

@@ -137,6 +137,7 @@ export class Scenery {
     for (const [lx, lz] of [[0, 3.7], [-3.1, 0], [3.1, 0], [0, -3.7]]) b.light(at(lx, 1.5, lz), LAMPLIGHT, 5);
     b.bulb(at(0, 2.3, 3.4), b.pick(WARM), 0.62, BULB.far, b.rnd(), 2);
     for (let k = 0; k < 9; k++) b.bulb(at(-2.9 + k * 0.72, 3 + 2.6 * (1 - Math.abs(k - 4) / 4), 3.25), b.pick(WARM), 0.2, BULB.twinkle, b.rnd(), 0.6);
+    for (let k = 0; k < 4; k++) b.bulb(at(1.4, 6.7, -1), [0.15, 0.17, 0.25], 1.3 * s, BULB.smoke, k / 4 + x, 0);
     const lane = at(2.6, 0, 6.5);
     if (!plain && !free(lane.x, lane.z, 0)) return;
     lane.y = terrainHeight(lane.x, lane.z) + 2.7;

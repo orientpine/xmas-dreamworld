@@ -6,6 +6,8 @@ import { noise2 } from "./noise";
 const SNOW: RGB = [0.62, 0.72, 0.95];
 const TIMBER: RGB = [0.035, 0.024, 0.024];
 const LAMP: RGB = [1, 0.45, 0.13];
+const GLASS: RGB = [0.62, 0.23, 0.055];
+const SHUTTERS: RGB[] = [[0.03, 0.12, 0.09], [0.22, 0.03, 0.03], [0.04, 0.07, 0.17], [0.2, 0.13, 0.06], [0.12, 0.04, 0.13]];
 const WALLS: RGB[] = [[0.2, 0.05, 0.035], [0.13, 0.075, 0.05], [0.06, 0.075, 0.1], [0.17, 0.1, 0.05], [0.055, 0.09, 0.08], [0.2, 0.13, 0.09]];
 
 type Profile = (s: number) => number;
@@ -100,8 +102,10 @@ function wreath(b: Builder, x: number, y: number, z: number, r: number): void {
 }
 
 function chimney(b: Builder, x: number, y: number, z: number, h: number): void {
-  b.box(0.8, h, 0.8, x, y, z, [0.1, 0.05, 0.045], MAT.stone);
-  b.box(1, 0.35, 1, x, y + h, z, SNOW, MAT.snow, 0.4);
+  b.box(0.8, h, 0.8, x, y, z, [0.17, 0.065, 0.05], MAT.stone);
+  b.box(1.02, 0.18, 1.02, x, y + h, z, [0.12, 0.06, 0.055], MAT.stone, 3);
+  b.ball(0.6, x, y + h + 0.16, z, SNOW, MAT.snow, 9, 0.45);
+  for (let k = 0; k < 7; k++) b.bulb(v3(x, y + h + 0.5, z), [0.15, 0.17, 0.25], 1.1, BULB.smoke, k / 7, 0);
 }
 
 export interface TownhouseOptions {
@@ -126,6 +130,7 @@ export function townhouse(b: Builder, o: TownhouseOptions): void {
   const bodyH = heights.reduce((a, h) => a + h, 0);
   const total = bodyH + W * 0.8;
   const wobble = b.rnd() * 6;
+  const shutter = SHUTTERS[Math.floor(wobble) % SHUTTERS.length];
   const warp = (v: THREE.Vector3) => {
     const t = Math.max(0, v.y / total);
     const swell = 1 + o.bulge * Math.sin(Math.min(1, t * 1.25) * Math.PI);
@@ -151,6 +156,7 @@ export function townhouse(b: Builder, o: TownhouseOptions): void {
         for (let i = 0; i < n; i++) {
           const x = (i + 0.5 - n / 2) * pitch;
           framedWindow(b, pitch * 0.5, h * 0.52, x, y + h * 0.24, front + 0.05, density);
+          for (const s of [-1, 1]) b.box(pitch * 0.15, h * 0.56, 0.08, x + s * pitch * 0.38, y + h * 0.22, front + 0.07, shutter, MAT.wood, 3);
           if (i > 0) b.box(0.17, h, 0.14, x - pitch / 2, y, front + 0.04, TIMBER, MAT.wood);
         }
         for (const s of [-1, 1]) {
@@ -212,22 +218,40 @@ function shopfront(b: Builder, w: number, h: number, front: number, density: num
   for (const s of [-1, 1]) lantern(b, doorX + s * 1.35, 2.2, front + 0.45, 0.9);
 }
 
-function lantern(b: Builder, x: number, y: number, z: number, s: number): void {
-  b.box(0.3 * s, 0.42 * s, 0.3 * s, x, y, z, LAMP, MAT.glow, 3);
-  b.mesh(new THREE.ConeGeometry(0.32 * s, 0.26 * s, 4).translate(x, y + 0.54 * s, z), TIMBER, MAT.wood);
-  b.bulb(v3(x, y + 0.2 * s, z), [1, 0.5, 0.16], 0.85 * s, BULB.twinkle, 0.5, 2.2);
+/** Six-sided lantern: glass in a dark frame under a snow-capped hood. */
+export function lantern(b: Builder, x: number, y: number, z: number, s: number): void {
+  b.mesh(new THREE.CylinderGeometry(0.21 * s, 0.14 * s, 0.44 * s, 6, 1, true).translate(x, y + 0.21 * s, z), GLASS, MAT.glow);
+  b.mesh(new THREE.CylinderGeometry(0.17 * s, 0.1 * s, 0.09 * s, 6).translate(x, y - 0.05 * s, z), TIMBER, MAT.wood);
+  b.mesh(new THREE.ConeGeometry(0.34 * s, 0.24 * s, 6).translate(x, y + 0.55 * s, z), TIMBER, MAT.wood);
+  b.mesh(new THREE.ConeGeometry(0.27 * s, 0.2 * s, 6).translate(x, y + 0.63 * s, z), SNOW, MAT.snow);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    b.rod(v3(x + Math.sin(a) * 0.145 * s, y, z + Math.cos(a) * 0.145 * s), v3(x + Math.sin(a) * 0.215 * s, y + 0.44 * s, z + Math.cos(a) * 0.215 * s), 0.016 * s, TIMBER, MAT.wood, 3);
+  }
+  b.bulb(v3(x, y + 0.2 * s, z), [1, 0.5, 0.16], 0.5 * s, BULB.twinkle, 0.5, 3.74);
 }
 
 export function lampPost(b: Builder, x: number, y: number, z: number, armX: number): void {
-  b.mesh(new THREE.CylinderGeometry(0.13, 0.23, 0.8, 10).translate(x, y + 0.3, z), TIMBER, MAT.stone);
-  b.rod(v3(x, y, z), v3(x, y + 6.7, z), 0.075, TIMBER, MAT.wood, 6);
-  b.rod(v3(x, y + 4.5, z), v3(x + armX, y + 4.5, z), 0.045, TIMBER, MAT.wood);
+  const post = [[0.3, 0], [0.3, 0.14], [0.2, 0.24], [0.17, 0.75], [0.22, 0.85], [0.1, 1], [0.075, 3.4], [0.13, 3.5], [0.07, 3.62], [0.06, 6.7]].map(([r, h]) => new THREE.Vector2(r, h));
+  b.mesh(new THREE.LatheGeometry(post, 8).translate(x, y - 0.1, z), TIMBER, MAT.wood);
+  const curl = [[0, 4.1], [0.45, 4.35], [0.86, 4.72], [1.02, 4.95], [0.92, 5.08], [0.8, 4.98], [0.8, 4.6]].map(([u, h]) => v3(x + armX * u, y + h, z));
+  b.tube(curl, 0.035, TIMBER, MAT.wood, 5, 16);
   lantern(b, x + armX * 0.8, y + 3.75, z, 1.15);
   const twist: THREE.Vector3[] = [];
   for (let i = 0; i <= 28; i++) twist.push(v3(x + Math.cos(i * 0.9) * 0.13, y + 0.6 + i * 0.13, z + Math.sin(i * 0.9) * 0.13));
   b.garland(twist, { density: 7, spread: 0.05, size: 0.085, leafy: false });
   b.sheet(2, 5, (u, v) => [x - armX * (0.12 + u * 0.8), y + 5.9 - v * 1.7, z + Math.sin(v * 4 + u) * 0.07], [0.09, 0.015, 0.05], MAT.plaster);
   b.ball(0.2, x, y + 6.8, z, SNOW, MAT.snow, 8);
+}
+
+/** Little snowed-up gable on two posts over a cottage door. */
+function porch(b: Builder, z: number): void {
+  const gable = (u: number) => 2.45 + 0.75 * (1 - Math.abs(u * 2 - 1)) ** 1.2;
+  b.sheet(8, 1, (u, v) => [(u - 0.5) * 2.3, gable(u) + 0.12, z - 0.05 + v * 1.25], SNOW, MAT.snow);
+  b.sheet(8, 1, (u, v) => [(u - 0.5) * 2.2, gable(u) - 0.14 * (1 - v), z + 1.2], TIMBER, MAT.wood);
+  for (const s of [-1, 1]) b.box(0.13, 2.5, 0.13, s * 0.95, 0, z + 1.05, TIMBER, MAT.wood, 4);
+  b.box(2.3, 0.16, 1.25, 0, 0, z + 0.6, SNOW, MAT.snow, 4);
+  b.bulb(v3(0, 2.25, z + 0.7), LAMP, 0.3, BULB.twinkle, 0.5, 2);
 }
 
 /** Small cottage with lit windows on every side, for places seen from all round. */
@@ -246,6 +270,7 @@ export function cottage(b: Builder, o: { w: number; d: number; h: number; densit
         wreath(b, 0, 1.4, z + 0.12, 0.25);
         b.garland([v3(-0.75, 0.1, z + 0.1), v3(-0.72, 1.7, z + 0.1), v3(0, 2.35, z + 0.1), v3(0.72, 1.7, z + 0.1), v3(0.75, 0.1, z + 0.1)], { density: density * 1.4 });
         for (const s of [-1, 1]) framedWindow(b, w * 0.2, h * 0.36, s * w * 0.32, h * 0.32, z, 0);
+        porch(b, z);
       } else for (const s of [-1, 1]) framedWindow(b, span * 0.2, h * 0.38, s * span * 0.24, h * 0.3, z, side === 2 ? 0 : density * 0.5);
     });
   }
@@ -299,9 +324,17 @@ export function pine(b: Builder, x: number, y: number, z: number, h: number, bul
 export function snowman(b: Builder, x: number, y: number, z: number, s: number, yaw: number): void {
   const m = new THREE.Matrix4().makeRotationY(yaw).scale(v3(s, s, s)).setPosition(x, y, z);
   b.within(m, () => {
-    b.ball(0.62, 0, 0.5, 0, SNOW, MAT.snow, 18, 0.92);
-    b.ball(0.44, 0, 1.27, 0.02, SNOW, MAT.snow, 16);
-    b.ball(0.31, 0, 1.86, 0.04, SNOW, MAT.snow, 16);
+    b.ball(0.62, 0, 0.5, 0, SNOW, MAT.snow, 26, 0.92);
+    b.ball(0.44, 0, 1.27, 0.02, SNOW, MAT.snow, 22);
+    b.ball(0.31, 0, 1.86, 0.04, SNOW, MAT.snow, 20);
+    b.ball(0.74, 0, -0.04, 0, SNOW, MAT.snow, 16, 0.24);
+    b.mesh(new THREE.TorusGeometry(0.36, 0.05, 5, 18).rotateX(Math.PI / 2).translate(0, 2.13, 0.04), SNOW, MAT.snow);
+    for (let k = -2; k <= 2; k++) b.ball(0.022, k * 0.05, 1.755 + 0.012 * k * k, 0.335 - 0.006 * k * k, [0.005, 0.005, 0.008], MAT.wood, 5);
+    for (const e of [-1, 1]) {
+      b.ball(0.045, e * 0.17, 1.83, 0.285, [0.6, 0.16, 0.16], MAT.plaster, 6, 0.8);
+      b.mesh(new THREE.ConeGeometry(0.045, 0.16, 4).rotateZ(e * 1.2).translate(0.12 + e * 0.07, 2.17, 0.31), [0.02, 0.16, 0.06], MAT.plaster);
+    }
+    b.ball(0.035, 0.12, 2.17, 0.33, [0.7, 0.02, 0.02], MAT.chrome, 6);
     b.mesh(new THREE.TorusGeometry(0.29, 0.085, 6, 16).rotateX(Math.PI / 2).translate(0, 1.6, 0.03), [0.35, 0.02, 0.02], MAT.plaster);
     b.box(0.15, 0.5, 0.05, 0.14, 1.1, 0.42, [0.35, 0.02, 0.02], MAT.plaster, 3);
     b.mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16).translate(0, 2.08, 0.04), TIMBER, MAT.wood);
@@ -326,7 +359,7 @@ export function floatingRock(b: Builder, r: number, depth: number): void {
     const rr = edge(u % 1) * (1 - v) ** 0.7;
     const rough = 1 + 0.3 * (noise2(Math.cos(a) * 4 + seed, v * 7 + Math.sin(a) * 4) - 0.5) * Math.sin(v * Math.PI);
     return [Math.cos(a) * rr * rough, -v * depth * (0.9 + 0.2 * rough), -Math.sin(a) * rr * rough];
-  }, [0.07, 0.075, 0.11], MAT.stone);
+  }, [0.13, 0.13, 0.2], MAT.stone);
   b.sheet(44, 8, (u, v) => {
     const a = -u * Math.PI * 2;
     const rr = edge(u % 1) * 1.1 * (1 - v);
@@ -338,6 +371,16 @@ export function floatingRock(b: Builder, r: number, depth: number): void {
     const rr = edge(u) * (0.75 + 0.2 * b.rnd());
     const len = 0.6 + b.rnd() * 1.6;
     b.mesh(new THREE.ConeGeometry(0.12, len, 5).rotateX(Math.PI).translate(Math.cos(a) * rr, -0.3 - len / 2, -Math.sin(a) * rr), [0.3, 0.5, 0.8], MAT.ice);
+  }
+  // Clusters of ice crystals grow out of the underside.
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + b.rnd();
+    const down = 0.12 + b.rnd() * 0.4;
+    const out = r * 0.78 * (1 - down) ** 0.7;
+    for (let k = 0; k < 4; k++) {
+      const long = r * (k === 0 ? 0.5 : 0.24 + b.rnd() * 0.14);
+      b.mesh(new THREE.ConeGeometry(long * 0.17, long, 5).translate(0, long / 2, 0).rotateZ(-2.35 + (k - 1.5) * 0.28).rotateY(a + (k % 2 ? 0.14 : -0.1) * k).translate(Math.cos(a) * out, -down * depth, -Math.sin(a) * out), [0.3, 0.6, 1], MAT.ice);
+    }
   }
   const rim: THREE.Vector3[] = [];
   for (let i = 0; i <= 30; i++) { const u = i / 30; const a = u * Math.PI * 2; rim.push(v3(Math.cos(a) * edge(u % 1) * 1.02, 0.02, -Math.sin(a) * edge(u % 1) * 1.02)); }
