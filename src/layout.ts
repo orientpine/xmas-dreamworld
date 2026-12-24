@@ -167,6 +167,6 @@ export function confine(p: { x: number; y: number; z: number }, fromX: number): 
   p.x = clamp(p.x, roadX(p.z) - walkHalf(p.z), roadX(p.z) + walkRight(p.z));
   const deck = bridgeHeight(p.z);
   const rail = BRIDGE.half - 0.4;
-  if (deck > 0.5 && p.y > deck - 0.9) p.x = clamp(p.x, -rail, rail);
+  if (deck > 0.5 && p.y > deck - 0.9 && Math.abs(fromX) <= BRIDGE.half) p.x = clamp(p.x, -rail, rail);
   else if (deck > 0.7 && deck < 2.3 && Math.abs(p.x) < BRIDGE.half + 0.5) p.x = Math.sign(fromX || 1) * (BRIDGE.half + 0.5);
 }

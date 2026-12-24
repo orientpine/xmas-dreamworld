@@ -333,7 +333,12 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
     // The first zone is the horizon: always in view, never thinned.
     if (horizon) {
       solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
-      lights.add(new THREE.Points(bulbGeometry(b), bulbs));
+      const far = new THREE.Points(bulbGeometry(b), bulbs);
+      far.onBeforeRender = () => {
+        bulbs.uniforms.uBoost.value = 1;
+        bulbs.uniformsNeedUpdate = true;
+      };
+      lights.add(far);
       horizon = false;
       continue;
     }

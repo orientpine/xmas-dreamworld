@@ -7,7 +7,7 @@
   "scripts": {
     "build": "rm -rf dist && bun build ./index.html --outdir dist --minify && cp -r public/. dist/",
     "check": "tsc --noEmit",
-    "dev": "bun ./index.html",
+    "dev": "bun run build && python3 -m http.server 8000 -d dist",
     "deploy": "bun run build && cd dist && git init -qb gh-pages && git add -A && git -c user.name=orientpine -c user.email=32758428+orientpine@users.noreply.github.com commit -qm 'deploy' && git push -qf https://github.com/orientpine/xmas-dreamworld.git gh-pages",
     "test": "bun test tests"
   },

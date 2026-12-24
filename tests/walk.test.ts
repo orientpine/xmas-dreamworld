@@ -42,3 +42,15 @@ test("nobody falls off the spiral or the summit", () => {
   expect(top.y).toBe(SUMMIT.y);
   expect(Math.hypot(top.x - SUMMIT.x, top.z - SUMMIT.z)).toBeLessThan(SUMMIT.r);
 });
+
+test("the lake can be entered beside the bridge from both shores", () => {
+  for (const [from, to] of [[-208, -232], [-352, -328]]) {
+    for (const x of [-15, 15]) {
+      const p = { x, y: terrainHeight(x, from), z: from };
+      const dir = Math.sign(to - from);
+      for (let z = from; dir * (to - z) >= 0; z += dir * 0.1) step(p, x, z);
+      expect(p.x).toBeCloseTo(x, 5);
+      expect(p.z).toBeCloseTo(to, 0);
+    }
+  }
+});
