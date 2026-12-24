@@ -430,6 +430,24 @@ function ascent(b: Builder): void {
   b.within(place(SUMMIT.x, SUMMIT.y - 0.42, SUMMIT.z, 0, 1.62), () => floatingRock(b, 5.4, 9));
   const rim = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return v3(SUMMIT.x + Math.cos(a) * (SUMMIT.r - 0.4), SUMMIT.y + 0.12, SUMMIT.z + Math.sin(a) * (SUMMIT.r - 0.4)); });
   b.garland(rim, { density: 5, spread: 0.05, size: 0.13, leafy: false, kind: BULB.chase });
+
+  // Dressed on the far side only: visitors arrive from the east and look out to the south.
+  const top = (x: number, z: number) => {
+    const q = Math.min(1, Math.hypot(x - SUMMIT.x, z - SUMMIT.z) / 9.6);
+    return SUMMIT.y - 0.42 + 1.62 * (0.48 - 0.45 * q ** 6 - 0.75 * q ** 12);
+  };
+  pine(b, -10.6, top(-10.6, -473.6), -473.6, 3.6, 260, PARTY);
+  pine(b, -13, top(-13, -470.6), -470.6, 2.3, 90);
+  pine(b, -9.4, top(-9.4, -479.2), -479.2, 2.6, 110);
+  for (const [x, z, s, yaw] of [[-9.2, -472.6, 0.55, 0.4], [-9.9, -471.9, 0.42, 1.1], [-8.9, -474.4, 0.48, 2], [-11.9, -472.2, 0.5, 0.2], [-9.6, -475.2, 0.36, 0.9]]) gift(b, x, top(x, z), z, s, yaw);
+  snowman(b, -6.9, top(-6.9, -476.2), -476.2, 0.95, 0.35);
+  snowman(b, -5.8, top(-5.8, -476.8), -476.8, 0.66, 0.2);
+  for (const [x, z] of [[-7.6, -470.6], [-6.7, -473], [-5, -474.6], [-3.6, -478.4], [-11.6, -468.4], [-7.6, -479.6]]) {
+    const y = top(x, z);
+    b.box(0.3, 0.42, 0.3, x, y, z, [1, 0.5, 0.16], MAT.glow, 2);
+    b.box(0.4, 0.1, 0.4, x, y + 0.42, z, [0.62, 0.72, 0.95], MAT.snow, 2);
+    b.bulb(v3(x, y + 0.26, z), [1, 0.48, 0.14], 0.6, BULB.twinkle, 0.5, 2);
+  }
 }
 
 /** Leaning iron fence, telegraph poles and a far town on the open snow. */

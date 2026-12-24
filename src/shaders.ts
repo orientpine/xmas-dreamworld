@@ -807,10 +807,12 @@ varying vec2 vUv;
 float depthAt(vec2 uv) { float z = texture2D(uMap, uv).r * 2.0 - 1.0; return 2.0 * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }
 vec3 place(vec2 uv) { float d = depthAt(uv); return vec3((uv * 2.0 - 1.0) * uLens.zw * d, -d); }
 void main() {
-  vec3 p = place(vUv);
+  // Whole depth texels only: at half size, neighbours could otherwise read the same row and lose the surface direction.
+  vec2 at = (floor(vUv / uTexel) + 0.5) * uTexel;
+  vec3 p = place(at);
   if (-p.z > 260.0) { gl_FragColor = vec4(1.0); return; }
-  vec3 rx = place(vUv + vec2(uTexel.x, 0.0)) - p, lx = p - place(vUv - vec2(uTexel.x, 0.0));
-  vec3 uy = place(vUv + vec2(0.0, uTexel.y)) - p, dy = p - place(vUv - vec2(0.0, uTexel.y));
+  vec3 rx = place(at + vec2(uTexel.x, 0.0)) - p, lx = p - place(at - vec2(uTexel.x, 0.0));
+  vec3 uy = place(at + vec2(0.0, uTexel.y)) - p, dy = p - place(at - vec2(0.0, uTexel.y));
   vec3 n = normalize(cross(abs(rx.z) < abs(lx.z) ? rx : lx, abs(uy.z) < abs(dy.z) ? uy : dy));
   float reach = 0.55 + 0.016 * -p.z;
   float spin = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
@@ -818,7 +820,7 @@ void main() {
   for (int i = 0; i < 12; i++) {
     float f = (float(i) + 0.6) / 12.0;
     float a = spin + float(i) * 2.4;
-    vec2 uv = vUv + vec2(cos(a), sin(a)) * f * min(reach / (-p.z * uLens.z), 0.10) * vec2(0.5, 0.5 * uLens.z / uLens.w);
+    vec2 uv = at + vec2(cos(a), sin(a)) * f * min(reach / (-p.z * uLens.z), 0.10) * vec2(0.5, 0.5 * uLens.z / uLens.w);
     vec3 v = place(uv) - p;
     float d2 = dot(v, v);
     sum += max(dot(n, v) - 0.012 * -p.z * 0.4 - 0.02, 0.0) / (d2 + 0.05) * smoothstep(reach * reach * 2.5, 0.0, d2);

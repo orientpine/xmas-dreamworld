@@ -156,10 +156,14 @@ async function main(): Promise<void> {
   /** The climax: from the moon, past the golden clouds, to every light of the way here. */
   const REVEAL = 13;
   const GRACE = 2;
+  const PANORAMA = { yaw: -2.95, pitch: -0.24 };
   let reveal: { t: number; yaw: number; pitch: number; from: THREE.Vector3 } | undefined;
   const openView = () => {
     const turn = Math.PI * 2;
-    reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch, from: feet.clone() };
+    if (calm) {
+      feet.copy(spots[spots.length - 1]);
+      Object.assign(controls, PANORAMA);
+    } else reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch, from: feet.clone() };
     speed.set(0, 0);
     sound.swell(true);
     setTimeout(() => {
@@ -177,8 +181,8 @@ async function main(): Promise<void> {
     }
     const t = smoothstep(0, 1, reveal.t / REVEAL);
     feet.lerpVectors(reveal.from, spots[spots.length - 1], smoothstep(0, 0.4, reveal.t / REVEAL));
-    controls.yaw = lerp(reveal.yaw, -2.95, t);
-    controls.pitch = lerp(reveal.pitch, -0.24, t) + 0.16 * Math.sin(t * Math.PI);
+    controls.yaw = lerp(reveal.yaw, PANORAMA.yaw, t);
+    controls.pitch = lerp(reveal.pitch, PANORAMA.pitch, t) + 0.16 * Math.sin(t * Math.PI);
   };
 
   /** Flight to a viewpoint: up over the roofs, along, and down again. */

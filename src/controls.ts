@@ -33,9 +33,13 @@ export class Controls {
     });
   }
 
-  lock(): void {
-    // Browsers refuse a lock right after Escape; dragging still turns the view then.
-    Promise.resolve(this.surface.requestPointerLock()).catch((e: Error) => console.info("pointer lock:", e.message));
+  async lock(): Promise<void> {
+    // Some browsers have no lock, others refuse one right after Escape; dragging still turns the view then.
+    try {
+      await this.surface.requestPointerLock();
+    } catch (e) {
+      console.info("pointer lock:", String(e));
+    }
   }
 
   /** Walking input in the player's frame: x right, y forward, length up to 1. */
@@ -63,7 +67,7 @@ export class Controls {
     if (!this.enabled) return;
     if (e.pointerType === "mouse") {
       if (document.pointerLockElement === this.surface) return;
-      this.lock();
+      void this.lock();
     } else if (e.clientX < innerWidth * 0.45 && this.stick.id === -1) {
       this.stir++;
       Object.assign(this.stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });

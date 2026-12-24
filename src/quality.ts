@@ -40,6 +40,8 @@ export class Quality {
   private settle = 1.5;
   private calm = 0;
   private before = 0;
+  private origin = 0;
+  private gap = false;
   private pinned = false;
 
   constructor(public tier: number, private ceiling: number, private readonly fixed: boolean, private readonly apply: (t: Tier) => void) {
@@ -47,7 +49,11 @@ export class Quality {
   }
 
   tick(dt: number): void {
-    if (dt > 0.5) return;
+    // A single long gap is a tab switch; several in a row are a struggling device.
+    const gap = dt > 0.5;
+    const lone = gap && !this.gap;
+    this.gap = gap;
+    if (lone) return;
     if (this.settle > 0) {
       this.settle -= dt;
       return;
@@ -60,15 +66,16 @@ export class Quality {
     this.frames = 0;
     if (this.fixed || this.pinned) return;
 
-    // A step down that gained nothing means the display is capped (30 Hz, battery saver): go back and stay.
-    if (this.before > 0 && this.fps < this.before * 1.08 && this.before > 24) {
+    if (this.before > 24 && this.fps < this.before * 1.08) {
+      // One step may be too small to show, so try a second before blaming a capped display (30 Hz, battery saver).
+      if (this.origin - this.tier < 2 && this.tier > 0) return this.change(this.tier - 1);
       this.pinned = true;
-      this.change(this.tier + 1);
-      return;
+      return this.change(this.origin);
     }
     this.before = 0;
     if (this.fps < SLOW && this.tier > 0) {
       this.before = this.fps;
+      this.origin = this.tier;
       this.ceiling = this.tier - 1;
       this.change(this.tier - 1);
     } else if (this.fps > FAST && this.tier < this.ceiling) {

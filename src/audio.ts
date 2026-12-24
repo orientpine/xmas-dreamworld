@@ -2,18 +2,27 @@ export type Ground = "snow" | "stone" | "ice";
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
+const RETRY = 8000;
+
 /** Music file; `pass` seconds after one round starts the next begins, under the last echoes. */
 class Track {
   readonly level: GainNode;
-  private readonly bytes: Promise<ArrayBuffer>;
+  private bytes: Promise<ArrayBuffer>;
   private next = 0;
   private buffer?: AudioBuffer;
   private loading = false;
 
-  constructor(private readonly ctx: AudioContext, out: AudioNode, file: string, private readonly pass: number) {
+  constructor(private readonly ctx: AudioContext, out: AudioNode, private readonly file: string, private readonly pass: number) {
     this.level = new GainNode(ctx, { gain: 0 });
     this.level.connect(out);
-    this.bytes = fetch(file).then((r) => r.arrayBuffer());
+    this.bytes = this.download();
+    this.bytes.catch(() => {});
+  }
+
+  private async download(): Promise<ArrayBuffer> {
+    const r = await fetch(this.file);
+    if (!r.ok) throw new Error(`${this.file}: ${r.status}`);
+    return r.arrayBuffer();
   }
 
   /** Call about once a second while the track may be heard. */
@@ -21,7 +30,16 @@ class Track {
     if (!this.buffer) {
       if (this.loading) return;
       this.loading = true;
-      this.bytes.then((b) => this.ctx.decodeAudioData(b)).then((b) => { this.buffer = b; this.keepPlaying(); });
+      this.bytes.then((b) => this.ctx.decodeAudioData(b)).then((b) => {
+        this.buffer = b;
+        this.keepPlaying();
+      }, (e: Error) => {
+        console.warn("music:", e.message);
+        setTimeout(() => {
+          this.bytes = this.download();
+          this.loading = false;
+        }, RETRY);
+      });
       return;
     }
     if (this.next > this.ctx.currentTime + 3) return;

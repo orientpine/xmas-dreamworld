@@ -32,6 +32,7 @@
 bun install
 bun run dev      # 로컬에서 보기
 bun run check    # 타입 검사
+bun run test     # 걷는 범위와 품질 조절 테스트
 bun run build    # dist/ 만들기
 bun run deploy   # dist/를 gh-pages 브랜치에 올리기
 ```
