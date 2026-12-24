@@ -141,8 +141,8 @@ export class Sound {
   /** Fetches the carol ahead of time. */
   prepareCarol(): void {
     if (this.carolBytes) return;
-    this.carolBytes = fetch("silent-night.mp3").then((r) => {
-      if (!r.ok) throw new Error(`silent-night.mp3: ${r.status}`);
+    this.carolBytes = fetch("holy-night.mp3").then((r) => {
+      if (!r.ok) throw new Error(`holy-night.mp3: ${r.status}`);
       return r.arrayBuffer();
     });
     this.carolBytes.catch(() => { this.carolBytes = undefined; });

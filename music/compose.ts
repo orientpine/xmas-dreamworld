@@ -1,5 +1,5 @@
 /**
- * Source of public/music-box.mp3, public/choir.mp3 and public/silent-night.mp3. Bundle it, open it in a browser,
+ * Source of public/music-box.mp3, public/choir.mp3 and public/holy-night.mp3. Bundle it, open it in a browser,
  * call renderSong("box"), renderSong("choir") or renderSong("carol") and encode the returned 44.1 kHz stereo PCM.
  * The first two ring on past their pass length, so the game overlaps passes without a gap.
  */
@@ -224,8 +224,8 @@ async function carol(): Promise<AudioBuffer> {
   [60, 64, 67, 72, 76, 79].forEach((note, i) => bell(note + 12, CUES.lit - 0.95 + i * 0.15, 0.06, 0.5 - i * 0.18, 2));
 
   /** Strength of each four-bar phrase, and of the sleigh bells under it. */
-  const strength = [0.62, 0.66, 0.72, 0.8, 0.92, 1, 1.25, 0.72, 0.6, 0.6, 0.78, 0.95, 1.1, 1.2, 1.25, 1.25, 0.85, 0.6];
-  const shaken = [0, 0, 0, 0, 0, 0, 0.12, 0, 0, 0, 0.1, 0.18, 0.24, 0.24, 0.26, 0.26, 0.08, 0];
+  const strength = [0.62, 0.66, 0.72, 0.8, 0.92, 1, 1.25, 0.72, 0.6, 0.78, 0.95, 1.1, 1.2, 1.25, 1.25, 0.85, 0.6];
+  const shaken = [0, 0, 0, 0, 0, 0, 0.12, 0, 0, 0.1, 0.18, 0.24, 0.24, 0.26, 0.26, 0.08, 0];
   const at = (values: number[], t: number) => {
     const x = Math.max(0, Math.min(values.length - 1.001, (t - SONG) / (4 * BAR) - 0.5));
     const k = Math.floor(x);
@@ -235,8 +235,10 @@ async function carol(): Promise<AudioBuffer> {
   const verse: [Line, (keyof typeof TRIADS)[]][] = [
     [SILENT, ["C", "C", "C", "C", "G", "G", "C", "C"]], [YONDER, ["F", "F", "C", "C", "F", "F", "C", "C"]], [PEACE, ["G", "G", "C", "A", "C", "G", "C", "C"]],
   ];
-  [...verse, ...verse, ...verse].forEach(([line, chords], part) => {
-    const from = SONG + part * 8 * BAR;
+  // The second verse sings its repeated line once, so that the song keeps step with the scenes.
+  const [silent, yonder, peace] = verse;
+  let from = SONG;
+  for (const [line, chords] of [...verse, silent, [yonder[0].slice(0, yonder[0].length / 2), yonder[1].slice(0, 4)] as typeof yonder, peace, ...verse]) {
     sing(line, from, beat, 12, (note, t, length) => {
       const loud = at(strength, t);
       bell(note, t, 0.19 * loud, 0.1, 3);
@@ -255,7 +257,8 @@ async function carol(): Promise<AudioBuffer> {
         if (shake > 0.02) sleigh(t + b * beat, b === 0 ? shake : shake * 0.6);
       });
     });
-  });
+    from += chords.length * BAR;
+  }
   return ctx.startRendering();
 }
 

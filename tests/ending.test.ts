@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { Celebration, tourAt } from "../src/celebration";
 import { CUES } from "../src/cues";
-import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, terrainHeight, TOWER, TREE } from "../src/layout";
+import { ASCENT, CASTLE, FINALE_ISLES, MEADOW_ISLES, roadX, terrainHeight, TOWER, TREE } from "../src/layout";
 import { Sleigh } from "../src/sleigh";
 
 const flight = Array.from({ length: 900 }, (_, i) => tourAt(CUES.landing + (i / 899) * (CUES.moon - CUES.landing)));
@@ -29,11 +29,11 @@ test("the sleigh never jumps between two moments of the ride", () => {
   for (let i = 1; i < flight.length; i++) expect(flight[i].distanceTo(flight[i - 1])).toBeLessThan(5);
 });
 
-function stage(brief = false): { ending: Celebration; sleigh: Sleigh; begin: (at: number) => void } {
+function stage(brief = false) {
   const shared = { uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uGrand: { value: new THREE.Vector2(1, 0) }, uFlash: { value: new THREE.Vector3() } };
   const sleigh = new Sleigh(shared);
   const ending = new Celebration(shared, sleigh, new THREE.Vector3(0.06, 0.6, -1).normalize(), brief);
-  return { ending, sleigh, begin: (at) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: -2.95, pitch: -0.19, fov: 68 }, at) };
+  return { shared, ending, sleigh, begin: (at) => ending.begin({ eye: new THREE.Vector3(0, 2, 0), yaw: -2.95, pitch: -0.19, fov: 68 }, at) };
 }
 
 test("nothing of the ending is on stage before it begins, after it is skipped, or once it is over", () => {
@@ -107,5 +107,40 @@ test("with reduced motion the camera stands still", () => {
   for (let pose = ending.update(0.1, 1, 1.6); pose; pose = ending.update(0.1, 1, 1.6)) {
     expect(pose.eye.distanceTo(first.eye)).toBeLessThan(1e-6);
     expect([pose.yaw, pose.pitch, pose.fov]).toEqual([first.yaw, first.pitch, first.fov]);
+  }
+});
+
+test("the light of the ending swells and fades, and never blinks", () => {
+  const { shared, ending, begin } = stage();
+  begin(0);
+  const dt = 1 / 60;
+  const read = (pose: { fade: number; clear: number }) => ({ glow: shared.uFlash.value.length(), fade: pose.fade, clear: pose.clear, wave: shared.uWave.value.y });
+  let last = read(ending.update(dt, 1, 1.6)!);
+  let rise = 0;
+  const turns: number[] = [];
+  for (let pose = ending.update(dt, 1, 1.6); pose; pose = ending.update(dt, 1, 1.6)) {
+    shared.uTime.value += dt;
+    const now = read(pose);
+    expect(Math.abs(now.glow - last.glow)).toBeLessThan(0.03);
+    expect(Math.abs(now.fade - last.fade)).toBeLessThan(0.05);
+    expect(Math.abs(now.clear - last.clear)).toBeLessThan(0.02);
+    expect(Math.abs(now.wave - last.wave)).toBeLessThan(0.02);
+    const way = Math.sign(now.glow - last.glow);
+    if (now.glow > 0.02 && way !== 0 && way !== rise) {
+      turns.push(ending.time);
+      rise = way;
+    }
+    last = now;
+  }
+  // A light that turns round more than three times within a second reads as flicker.
+  for (let i = 3; i < turns.length; i++) expect(turns[i] - turns[i - 3]).toBeGreaterThan(1);
+});
+
+test("from the street the camera reaches the tree over the roofs, not through them", () => {
+  const { ending } = stage();
+  ending.begin({ eye: new THREE.Vector3(0.8, 1.7, 7), yaw: 0.16, pitch: 0.23, fov: 68 }, 0);
+  for (let pose = ending.update(1 / 60, 1, 1.6)!; ending.time < CUES.wave - 4.6; pose = ending.update(1 / 60, 1, 1.6)!) {
+    const { x, y, z } = pose.eye;
+    if (z > -118 && y < 26) expect(Math.abs(x - roadX(z))).toBeLessThan(4);
   }
 });

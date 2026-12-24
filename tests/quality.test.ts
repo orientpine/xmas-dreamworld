@@ -42,3 +42,11 @@ test("a fast device climbs, a fixed one does not", () => {
   expect(free.tier).toBeGreaterThan(2);
   expect(fixed.tier).toBe(2);
 });
+
+test("the picture keeps its size while it is held, and may change again afterwards", () => {
+  const q = new Quality(2, TIERS.length - 1, false, () => {});
+  for (let i = 0; i < 900; i++) q.tick(1 / 25, true);
+  expect(q.tier).toBe(2);
+  run(q, 10, (tier) => [70, 60, 36][tier]);
+  expect(q.tier).toBeLessThan(2);
+});

@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     uBall: { value: new THREE.Vector3(0, BALL.y, BALL.z) },
     uTree: { value: new THREE.Vector3(0, TREE.y, TREE.z) },
     uAurora: { value: 0.35 },
+    uClear: { value: 0 },
     uMeteorHead: { value: new THREE.Vector3(0, 1, 0) },
     uMeteorTail: { value: new THREE.Vector3(0, 1, 0.1) },
     uMeteor: { value: 0 },
@@ -113,7 +114,9 @@ async function main(): Promise<void> {
     tier = t;
     resize();
   });
-  addEventListener("resize", resize);
+  /** Taken up by the next frame: a resized canvas is empty until it is drawn again. */
+  let resized = false;
+  addEventListener("resize", () => { resized = true; });
 
   const controls = new Controls(canvas);
   const spot = VIEWPOINTS[clamp(Math.trunc(option("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
@@ -363,6 +366,10 @@ async function main(): Promise<void> {
     const real = (now - last) / 1000;
     last = now;
     const dt = Math.min(real, 0.05);
+    // Before anything is drawn: a new size empties the canvas.
+    if (resized) resize();
+    resized = false;
+    quality.tick(real, ending.active);
     time += dt;
     fade = Math.min(1, fade + dt * 0.8);
     let pose: Pose | undefined;
@@ -401,21 +408,21 @@ async function main(): Promise<void> {
       camera.updateProjectionMatrix();
     }
     shared.uTime.value = time;
-    shared.uAurora.value = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
-    if (pose) shared.uAurora.value = lerp(shared.uAurora.value * 0.5, 2.4, pose.aurora);
+    const aurora = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
+    shared.uAurora.value += (aurora * (pose ? 0.5 : 1) - shared.uAurora.value) * (1 - Math.exp(-dt * 1.2));
+    shared.uClear.value = pose?.clear ?? 0;
 
     if (frames++ % 20 === 0) {
-      world.prune(camera.position, pose?.skyward ? { ...tier, scenery: tier.scenery * 0.5, reach: tier.reach * 0.7 } : tier);
+      world.prune(camera.position, tier);
       if (!pose) sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
     }
     panorama?.refresh();
-    if (!pose?.skyward && (feet.z > -432 || feet.y > 20)) drawMirror();
+    if (feet.z > -432 || feet.y > 20) drawMirror();
     shared.uEye.value.copy(camera.position);
     shared.uPixels.value = (height / 2) * camera.projectionMatrix.elements[5];
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
     post.render(time, fade * (pose?.fade ?? 1), camera);
-    quality.tick(real);
   };
   renderer.compile(scene, camera);
   renderer.setAnimationLoop(frame);

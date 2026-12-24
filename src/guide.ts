@@ -84,7 +84,7 @@ export class Guide {
     this.position.addScaledVector(this.velocity, dt);
     (this.body.material as THREE.ShaderMaterial).uniforms.uTilt.value = clamp(this.velocity.length() * 0.06, 0, 0.5);
 
-    this.dust.shed(time, dt, 12 + this.velocity.length() * 5, this.before, this.position, 0.16);
+    this.dust.shed(time, dt, Math.min(30, 12 + this.velocity.length() * 2), this.before, this.position, 0.16);
     this.before.copy(this.position);
   }
 

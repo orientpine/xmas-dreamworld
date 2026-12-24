@@ -20,8 +20,8 @@ export interface Tier {
 export const PHONE_START = 2;
 export const PHONE_BEST = 3;
 export const TIERS: Tier[] = [
-  { budget: 0.24, samples: 0, mirror: 0.3, mirrorWorld: false, scenery: 0.3, shading: false, reach: 150, detail: 9 },
-  { budget: 0.4, samples: 0, mirror: 0.32, mirrorWorld: false, scenery: 0.45, shading: false, reach: 190, detail: 12 },
+  { budget: 0.23, samples: 0, mirror: 0.3, mirrorWorld: false, scenery: 0.22, shading: false, reach: 150, detail: 7 },
+  { budget: 0.36, samples: 2, mirror: 0.32, mirrorWorld: false, scenery: 0.36, shading: false, reach: 175, detail: 9.5 },
   { budget: 0.62, samples: 4, mirror: 0.34, mirrorWorld: false, scenery: 0.65, shading: false, reach: 230, detail: 16 },
   { budget: 0.95, samples: 4, mirror: 0.38, mirrorWorld: false, scenery: 0.85, shading: false, reach: 280, detail: 22 },
   { budget: 1.7, samples: 4, mirror: 0.5, mirrorWorld: true, scenery: 1, shading: true, reach: 420, detail: 70 },
@@ -48,7 +48,13 @@ export class Quality {
     apply(TIERS[tier]);
   }
 
-  tick(dt: number): void {
+  /** Call before drawing. While `hold` is set the picture keeps its size. */
+  tick(dt: number, hold = false): void {
+    if (hold) {
+      this.time = this.frames = this.calm = this.before = 0;
+      this.settle = 0.6;
+      return;
+    }
     // A single long gap is a tab switch; several in a row are a struggling device.
     const gap = dt > 0.5;
     const lone = gap && !this.gap;
