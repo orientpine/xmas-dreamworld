@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { church, cottage, floatingRock, lampPost, pine, snowman, townhouse, type TownhouseOptions } from "./buildings";
+import { gift, grandTree, grandWreath, lightWriting, star } from "./festive";
 import { Builder, BULB, ICY, MAT, type RGB, v3, WARM } from "./builder";
-import { BALL, BRIDGE, bridgeHeight, HANGING, iceAt, PLAZA, roadX, terrainHeight, TREE, VIEWPOINTS } from "./layout";
+import { BALL, BRIDGE, bridgeHeight, fieldAt, HANGING, iceAt, PLAZA, roadX, terrainHeight, TOWER, TREE, VIEWPOINTS } from "./layout";
 import { noise2 } from "./noise";
 
 export interface Circle { x: number; z: number; r: number }
@@ -58,6 +59,9 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
   });
   shades.push({ x: 0, z: 30, r: 9, h: 20 });
 
+  lightWriting(b, "Merry", roadX(-38) - 2.6, 18.4, -38, 1.45);
+  lightWriting(b, "Christmas", roadX(-38) - 1.7, 14.7, -38, 1.45);
+
   const posts: number[] = [];
   for (let z = -2; z > -116; z -= 9.5) posts.push(z);
   posts.forEach((z, k) => {
@@ -65,6 +69,7 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
     for (const s of [-1, 1]) {
       lampPost(b, cx + s * 5.5, 0.15, z, -s * 0.9);
       solids.push({ x: cx + s * 5.5, z, r: 0.3 });
+      grandWreath(b, cx + s * 5.5, 5.5, z + 0.12, 0.5);
     }
     b.wire(v3(cx - 5.5, 6.7, z), v3(cx + 5.5, 6.7, z), 1.15, { drops: true });
     if (k + 1 < posts.length) {
@@ -86,6 +91,7 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
     const x = roadX(z) + s * (7.3 + b.rnd() * 0.5);
     const h = 2.6 + b.rnd() * 1.6;
     pine(b, x, terrainHeight(x, z), z, h, 70);
+    for (let k = 0; k < 4; k++) gift(b, x - s * (0.5 + 0.35 * (k % 2)), terrainHeight(x, z) - 0.02, z - 0.75 + k * 0.5, 0.34 + b.rnd() * 0.24, b.rnd() * 3);
     solids.push({ x, z, r: 0.8 });
     shades.push({ x, z, r: 0.7, h });
   }
@@ -109,7 +115,13 @@ function hillside(b: Builder): void {
 }
 
 function plaza(b: Builder, solids: Circle[], shades: Shade[]): void {
-  const { x: cx, z: cz } = PLAZA;
+  const { x: px, z: pz } = PLAZA;
+  grandTree(b, px, 0.45, pz, 22);
+  b.mesh(new THREE.CylinderGeometry(8.6, 9, 0.5, 48).translate(px, 0.22, pz), [0.5, 0.6, 0.85], MAT.snow);
+  solids.push({ x: px, z: pz, r: 9 });
+  shades.push({ x: px, z: pz, r: 5, h: 20 });
+
+  const { x: cx, z: cz } = TOWER;
   const H = 82;
   const radius = (t: number) => 5.6 * (1 - t) ** 1.25 + 0.5 + 3.4 * Math.sin(t * Math.PI * 2.2) ** 2 * t;
   const sway = (t: number) => v3(Math.sin(t * 5) * 3.6 * t, 0, Math.cos(t * 4) * 2.6 * t);
@@ -145,18 +157,21 @@ function plaza(b: Builder, solids: Circle[], shades: Shade[]): void {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
     if (Math.abs(Math.cos(a)) < 0.3) continue;
-    const x = cx + Math.cos(a) * 31;
-    const z = cz + Math.sin(a) * 27;
-    b.within(place(x, 0.1, z, Math.atan2(cx - x, cz - z)), () =>
+    const x = px + Math.cos(a) * 31;
+    const z = pz + Math.sin(a) * 27;
+    if (Math.hypot(x - cx, z - cz) < 15) continue;
+    b.within(place(x, 0.1, z, Math.atan2(px - x, pz - z)), () =>
       townhouse(b, { width: 9, depth: 8, floors: 3, roof: i % 3 === 0 ? "round" : "hat", lean: 0.14, bulge: 0.12, twist: (b.rnd() - 0.5) * 0.7, drift: (b.rnd() - 0.5) * 0.2, density: 5.5 }));
-    b.wire(v3(cx + Math.cos(a) * 24, 9, cz + Math.sin(a) * 21), helix(0.22, 0, a, 1), 2.4, { density: 2.2 });
+    b.wire(v3(px + Math.cos(a) * 24, 9, pz + Math.sin(a) * 21), v3(px + Math.cos(a) * 2.6, 15.5, pz + Math.sin(a) * 2.6), 2.6, { density: 2.2 });
   }
   for (const a of [0.5, 2.64, 3.64, 5.78]) {
-    const x = cx + Math.cos(a) * 17.5;
-    const z = cz + Math.sin(a) * 17.5;
+    const x = px + Math.cos(a) * 17.5;
+    const z = pz + Math.sin(a) * 17.5;
+    if (Math.hypot(x - cx, z - cz) < 9) continue;
     pine(b, x, 0.1, z, 6.5, 170);
     solids.push({ x, z, r: 1.6 });
     shades.push({ x, z, r: 1.6, h: 6 });
+    for (let k = 0; k < 6; k++) gift(b, x + Math.cos(k * 1.05) * 1.7, 0.12, z + Math.sin(k * 1.05) * 1.7, 0.45 + b.rnd() * 0.35, b.rnd() * 3);
   }
 }
 
@@ -343,7 +358,7 @@ function ornament(b: Builder, solids: Circle[], shades: Shade[]): void {
     const side = i % 2 === 0 ? -1 : 1;
     const x = side * (12 + b.rnd() * 26);
     const z = -352 - b.rnd() * 100;
-    if (Math.hypot(x, z - BALL.z) < BALL.r + 3) continue;
+    if (Math.hypot(x, z - BALL.z) < BALL.r + 3 || fieldAt(x, z) > 0) continue;
     const h = 4 + b.rnd() * 5;
     pine(b, x, terrainHeight(x, z) - 0.2, z, h, i % 2 === 0 ? 90 : 0);
     solids.push({ x, z, r: h * 0.2 });
@@ -368,11 +383,7 @@ function finale(b: Builder, solids: Circle[]): void {
     const rr = r * (1 - t) ** 0.92 * b.rnd() ** 0.35;
     b.bulb(v3(Math.cos(a) * rr, y + t * h, z + Math.sin(a) * rr), b.pick(WARM), 0.2 + b.rnd() * 0.2, BULB.tree, b.rnd(), 0);
   }
-  // Five-pointed star, drawn as a glowing double cone per ray.
-  b.within(new THREE.Matrix4().makeTranslation(0, y + h + 4, z), () => {
-    for (let i = 0; i < 5; i++) b.mesh(new THREE.ConeGeometry(1.5, 6, 4).translate(0, 3, 0).rotateZ((i * Math.PI * 2) / 5), [1, 0.62, 0.22], MAT.glow);
-    b.bulb(v3(0, 0, 1), [1, 0.7, 0.32], 11, BULB.twinkle, 0.5, 0);
-  });
+  star(b, 0, y + h + 4, z, 6);
   const isles: [number, number, number, number][] = [[-44, 8, -532, 2.1], [46, 20, -540, 2.3], [-58, 40, -560, 2.4], [30, -2, -510, 1.5], [-26, -4, -508, 1.4], [62, 48, -575, 2.6]];
   isles.forEach(([x, iy, iz, s], i) => {
     b.floating(0.9, i * 1.3, () => b.within(place(x, iy, iz, -Math.atan2(x, iz + 467) + Math.PI, s), () => {

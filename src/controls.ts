@@ -22,8 +22,8 @@ export class Controls {
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", () => this.release());
     surface.addEventListener("pointerdown", (e) => this.down(e));
-    surface.addEventListener("pointermove", (e) => this.move(e));
-    for (const type of ["pointerup", "pointercancel"] as const) surface.addEventListener(type, (e) => this.up(e));
+    addEventListener("pointermove", (e) => this.move(e));
+    for (const type of ["pointerup", "pointercancel"] as const) addEventListener(type, (e) => this.up(e));
     surface.addEventListener("contextmenu", (e) => e.preventDefault());
     document.addEventListener("mousemove", (e) => {
       if (document.pointerLockElement === surface) this.turn(e.movementX, e.movementY, 0.0021);
@@ -62,13 +62,11 @@ export class Controls {
       this.lock();
     } else if (e.clientX < innerWidth * 0.45 && this.stick.id === -1) {
       Object.assign(this.stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });
-      this.surface.setPointerCapture(e.pointerId);
       this.drawStick(true);
       return;
     }
     if (this.look.id !== -1) return;
     Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY });
-    this.surface.setPointerCapture(e.pointerId);
   }
 
   private move(e: PointerEvent): void {

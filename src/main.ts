@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type Ground, Sound } from "./audio";
+import { Beanie } from "./beanie";
 import { Controls } from "./controls";
 import { BALL, BRIDGE, bridgeHeight, iceAt, roadX, terrainHeight, TREE, VIEWPOINTS, WALK_Z, walkHalf, walkRight, wetAt } from "./layout";
 import { clamp, noiseTexture, smoothstep } from "./noise";
@@ -28,7 +29,7 @@ async function main(): Promise<void> {
   renderer.setPixelRatio(1);
   renderer.setClearColor(0x000000, 1);
 
-  const moon = new THREE.Vector3(0.1, 0.5, -1).normalize();
+  const moon = new THREE.Vector3(0.06, 0.6, -1).normalize();
   const mirrorTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: false });
   const shared: Uniforms = {
     uMoon: { value: moon },
@@ -91,6 +92,7 @@ async function main(): Promise<void> {
 
   const controls = new Controls(canvas);
   const sound = new Sound();
+  const beanie = new Beanie($("#song"), () => sound.setMusic(true));
   const spot = VIEWPOINTS[clamp(Number(params.get("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
   const feet = new THREE.Vector3(spot.x, 0, spot.z);
   feet.y = surfaceAt(feet.x, feet.z, 99);
@@ -224,7 +226,7 @@ async function main(): Promise<void> {
     world.walkPeople(time, dt);
     meteor(dt);
     shared.uTime.value = time;
-    shared.uAurora.value = 0.25 + 0.75 * smoothstep(-110, -230, feet.z) * (1 - 0.86 * smoothstep(-415, -440, feet.z));
+    shared.uAurora.value = 0.25 + 0.75 * smoothstep(-110, -230, feet.z) * (1 - 0.97 * smoothstep(-415, -440, feet.z));
 
     if (feet.z > -432) drawMirror();
     shared.uEye.value.copy(camera.position);
@@ -239,7 +241,7 @@ async function main(): Promise<void> {
 
   // Read by the on-page checks and handy in the console.
   Object.assign(window, {
-    dreamworld: () => ({ fps: Math.round(quality.fps), tier: quality.tier, x: feet.x, y: feet.y, z: feet.z, yaw: controls.yaw, pitch: controls.pitch, calls: renderer.info.render.calls, found: [...found] }),
+    dreamworld: () => ({ fps: Math.round(quality.fps), tier: quality.tier, x: feet.x, y: feet.y, z: feet.z, yaw: controls.yaw, pitch: controls.pitch, found: [...found] }),
   });
 
   startLabel.textContent = "걷기 시작";
@@ -248,6 +250,7 @@ async function main(): Promise<void> {
     started = true;
     controls.enabled = true;
     sound.start();
+    if ($("#music").getAttribute("aria-pressed") === "true") beanie.play();
     if (!touch) controls.lock();
     intro.classList.add("leaving");
     intro.addEventListener("transitionend", () => { intro.hidden = true; }, { once: true });
@@ -265,7 +268,12 @@ async function main(): Promise<void> {
       button.blur();
     });
   };
-  toggle("#music", (on) => sound.setMusic(on));
+  toggle("#music", (on) => {
+    if (!on) {
+      beanie.stop();
+      sound.setMusic(false);
+    } else if (started) beanie.play();
+  });
   toggle("#steps", (on) => sound.setEffects(on));
 }
 

@@ -7,10 +7,10 @@ const CHORDS = [[45, 52, 60, 64, 71], [41, 48, 57, 64, 67], [48, 55, 60, 64, 74]
 const PATTERN = [0, -1, 2, 3, -1, 4, -1, 3, 2, -1, 4, -1];
 const STEP = 0.36;
 
-/** Everything audible is synthesised here; no sound files are loaded. */
+/** Footsteps, wind and a stand-in lullaby, all synthesised; no sound files are loaded. */
 export class Sound {
-  music = true;
-  effects = true;
+  private music = false;
+  private effects = true;
   private ctx?: AudioContext;
   private musicBus!: GainNode;
   private effectBus!: GainNode;

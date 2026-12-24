@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type Builder, BULB, ICY, MAT, type RGB, v3, WARM } from "./builder";
+import { stocking } from "./festive";
 import { noise2 } from "./noise";
 
 const SNOW: RGB = [0.62, 0.72, 0.95];
@@ -195,6 +196,7 @@ function shopfront(b: Builder, w: number, h: number, front: number, density: num
   for (const s of [-1, 1]) b.garland([v3(s * w * 0.48, 0.2, front + 0.25), v3(s * w * 0.48, h * 0.5, front + 0.25), v3(s * w * 0.48, h - 0.3, front + 0.25)], { density: density * 2.4, spread: 0.27 });
   b.sheet(8, 3, (u, v) => [shopX + (u - 0.5) * w * 0.52, 3.1 - v * 0.42 + 0.08 * Math.sin(u * Math.PI * 8) * v, front + 0.1 + v * 1.05], SNOW, MAT.snow);
   b.garland([v3(shopX - w * 0.26, 2.65, front + 1.15), v3(shopX, 2.6, front + 1.2), v3(shopX + w * 0.26, 2.65, front + 1.15)], { density: density * 1.8 });
+  for (let i = 0; i < 4; i++) stocking(b, shopX + (i - 1.5) * w * 0.12, 2.62, front + 1.22, 0.62);
   for (const s of [-1, 1]) lantern(b, doorX + s * 1.35, 2.2, front + 0.45, 0.9);
 }
 

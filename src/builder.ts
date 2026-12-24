@@ -12,7 +12,7 @@ export const MAT = {
 /** How a bulb moves: steady twinkle, chasing wave, circling the glass ball, circling the light tree. */
 export const BULB = { twinkle: 0, chase: 1, ball: 2, tree: 3 } as const;
 
-export const WARM: RGB[] = [[1, 0.27, 0.035], [1, 0.32, 0.05], [1, 0.21, 0.02], [1, 0.42, 0.1]];
+export const WARM: RGB[] = [[1, 0.22, 0.025], [1, 0.27, 0.035], [1, 0.17, 0.015], [1, 0.36, 0.08]];
 export const ICY: RGB[] = [[0.35, 0.75, 1], [0.6, 0.85, 1], [0.3, 0.55, 1]];
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

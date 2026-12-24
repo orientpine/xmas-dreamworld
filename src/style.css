@@ -97,6 +97,21 @@ kbd {
 #sound button[aria-pressed="false"] { color: var(--mist); }
 #sound button[aria-pressed="false"]::after { content: " 꺼짐"; color: var(--mist); }
 
+#song {
+  position: fixed;
+  right: var(--edge-x);
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 200px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--night);
+  z-index: 2;
+}
+#song p { padding: 6px 12px; font-size: 13px; }
+#song span { display: none; color: var(--bulb); }
+#song.waiting span { display: block; }
+#song iframe { display: block; border: 0; }
+
 #hud { pointer-events: none; }
 #place {
   position: fixed;
@@ -148,6 +163,7 @@ kbd {
     border-radius: 50%;
     background: rgb(4 8 23 / .22);
   }
+  #place { bottom: max(35vh, 290px); }
   #stick i { position: absolute; inset: 32px; border-radius: 50%; background: rgb(233 239 255 / .4); }
   #stick.active i { background: rgb(255 171 82 / .8); }
 }

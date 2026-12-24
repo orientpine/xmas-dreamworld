@@ -2,6 +2,7 @@ import { clamp, lerp, mounds, noise2, smoothstep } from "./noise";
 
 /** The walk runs from z = 12 (street) to z = -474 (final hill). Metres; -z is forward. */
 export const PLAZA = { x: 0, z: -140, r: 19 };
+export const TOWER = { x: 16, z: -161 };
 export const LAKE = { z: -280, rx: 62, rz: 67 };
 export const BRIDGE = { from: -210, to: -350, height: 14, half: 2.5 };
 export const HANGING = { y: 68, z: -284 };
@@ -21,7 +22,7 @@ export interface Viewpoint {
 
 export const VIEWPOINTS: Viewpoint[] = [
   { name: "전구 거리", line: "집들이 길 위로 몸을 기울여 인사해요", x: SPAWN.x, z: SPAWN.z, yaw: 0.16, pitch: 0.2 },
-  { name: "소용돌이 탑", line: "불빛이 나선을 그리며 하늘로 올라가요", x: 0, z: -106, yaw: 0, pitch: 0.42 },
+  { name: "광장의 큰 트리", line: "선물과 불빛을 가득 안고 기다리고 있었어요", x: 0, z: -112, yaw: -0.08, pitch: 0.34 },
   { name: "떠오른 집들", line: "눈을 얹은 채 집들이 천천히 떠올라요", x: 0, z: -166, yaw: 0.1, pitch: 0.24 },
   { name: "거꾸로 매달린 마을", line: "얼음 다리 한가운데에서 위를 올려다보세요", x: 0, z: -262, yaw: 0, pitch: 0.62 },
   { name: "장식볼 속 마을", line: "유리 안으로 그대로 걸어 들어갈 수 있어요", x: 0, z: -357, yaw: 0, pitch: 0.16 },
@@ -75,7 +76,7 @@ export function terrainHeight(x: number, z: number): number {
   const finale = 14 * smoothstep(lerp(-424, -345, plain), lerp(-450, -400, plain), z);
   const swell =
     open2 > 0
-      ? open2 * ((noise2(x * 0.045 + 9, z * 0.045) - 0.5) * 2.2 + mounds(x * 0.42, z * 0.42) * 0.55 + mounds(x * 1.15, z * 1.15) * 0.2)
+      ? open2 * ((noise2(x * 0.045 + 9, z * 0.045) - 0.5) * 2.2 + mounds(x * 0.36, z * 0.36) * 0.8 + mounds(x * 0.95, z * 0.95) * 0.34)
       : 0;
   const cliff = -48 * smoothstep(lerp(-478, -900, smoothstep(38, 90, x)), lerp(-500, -950, smoothstep(38, 90, x)), z + (noise2(x * 0.1, 3) - 0.5) * 12);
   return (1 - wet) * (relief * (1 - inBall) + 0.12 * inBall) + Math.max(hills, behind) + finale + swell + cliff;

@@ -34,7 +34,7 @@ vec3 applyFog(vec3 c, vec3 p) {
   vec3 d = normalize(p - uEye);
   d.y = max(d.y, 0.015);
   // Beyond the last cliff everything sinks into a sea of cloud.
-  float sea = smoothstep(-478.0, -505.0, p.z) * smoothstep(12.0, -10.0, p.y);
+  float sea = smoothstep(-478.0, -505.0, p.z) * smoothstep(13.8, 8.0, p.y);
   return mix(c, skyBase(d) * 1.12, max(fogAmount(p), sea));
 }
 `;
@@ -222,15 +222,17 @@ void main() {
   vec2 g0 = vec2(texture2D(uNoise, q * 0.11 + vec2(e, 0.0)).r, texture2D(uNoise, q * 0.11 + vec2(0.0, e)).r) - c0;
   float c1 = texture2D(uNoise, q * 0.55).a;
   vec2 g1 = vec2(texture2D(uNoise, q * 0.55 + vec2(e, 0.0)).a, texture2D(uNoise, q * 0.55 + vec2(0.0, e)).a) - c1;
-  vec3 N = normalize(vNor + vec3(-g0.x, 0.0, -g0.y) * 4.0 + vec3(-g1.x, 0.0, -g1.y) * 5.0 * (0.25 + 0.75 * near));
+  vec3 N = normalize(vNor + vec3(-g0.x, 0.0, -g0.y) * 4.0 + vec3(-g1.x, 0.0, -g1.y) * 5.0 * (0.25 + 0.75 * near) * (1.0 - 0.65 * smoothstep(-396.0, -430.0, vPos.z)));
 
   // Snowfield: rounded pillows that catch the low sun on one side.
   float field = smoothstep(-396.0, -430.0, vPos.z);
   float p0 = texture2D(uNoise, q * 0.085).a;
+  float crest = 0.0;
   if (field > 0.0) {
     vec2 a = vec2(texture2D(uNoise, q * 0.085 + vec2(e, 0.0)).a, texture2D(uNoise, q * 0.085 + vec2(0.0, e)).a) - p0;
     vec2 b = vec2(texture2D(uNoise, q * 0.23 + 0.4 + vec2(e, 0.0)).a, texture2D(uNoise, q * 0.23 + 0.4 + vec2(0.0, e)).a) - texture2D(uNoise, q * 0.23 + 0.4).a;
-    N = normalize(N - vec3(a.x, 0.0, a.y) * 2.2 * field - vec3(b.x, 0.0, b.y) * 2.6 * field * (0.2 + 0.8 * near));
+    crest = smoothstep(0.34, 0.74, p0 * 0.62 + texture2D(uNoise, q * 0.23 + 0.4).a * 0.38);
+    N = normalize(N - vec3(a.x, 0.0, a.y) * 1.2 * field - vec3(b.x, 0.0, b.y) * 1.1 * field * (0.2 + 0.8 * near));
   }
 
   // Road: packed snow left between dark wheel tracks that run along the street.
@@ -241,10 +243,7 @@ void main() {
   float moon = max((dot(N, uMoon) + 0.2) / 1.2, 0.0) * vGround.z;
   vec3 ambient = vec3(0.022, 0.044, 0.135) * (0.55 + 0.45 * vGround.z);
   vec3 warm = vGlow * (0.65 + 0.9 * clamp(N.y - 0.55 + (c1 - 0.5) * 1.3, 0.0, 1.0));
-  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.30, 0.52, 0.17) * smoothstep(0.10, 0.75, dot(N, uSun)) * field);
-  float melt = field * smoothstep(0.53, 0.60, texture2D(uNoise, q * vec2(0.016, 0.06) + 0.3).r) * smoothstep(18.0, 30.0, vPos.x);
-  vec3 sheen = reflect(-V, normalize(vec3((c1 - 0.5) * 0.16, 1.0, (c0 - 0.5) * 0.22)));
-  snowCol = mix(snowCol, skyBase(sheen) * 0.7 + vec3(2.4, 1.0, 0.4) * pow(max(dot(sheen, uSun), 0.0), 60.0), melt * 0.85);
+  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * mix(1.0, 0.70 + 0.40 * crest, field) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.70, 0.60, 0.075) * smoothstep(-0.05, 0.55, dot(N, uSun)) * (0.42 + 0.70 * crest) * field);
   float grain = texture2D(uNoise, q * 2.7).b;
   float spark = step(0.988, grain) * step(0.5, fract(grain * 77.0 + dot(V, vec3(9.0, 4.0, 7.0))));
   snowCol += (vec3(0.4, 0.6, 1.0) * 0.4 * moon + vGlow * 1.5) * spark * exp(-dist * 0.08);
@@ -355,12 +354,34 @@ uniform vec3 uMeteorTail;
 uniform float uMeteor;
 varying vec3 vDir;
 
-/** Cloud density on an unrolled sky: p is (azimuth, elevation) in turns. */
-float cloud(vec2 p, float bias) {
+/** One placed cloud: centre and radii in turns; 1 at the heart, 0 at the rim, negative outside. */
+float mound(vec2 p, vec2 c, vec2 r) {
+  vec2 d = p - c;
+  d.x -= floor(d.x + 0.5);
+  d /= r;
+  d.y *= d.y < 0.0 ? 1.7 : 1.0;
+  return 1.0 - length(d);
+}
+
+/**
+ * Cloud density on an unrolled sky: p is (azimuth, elevation) in turns, azimuth 0.25 is east.
+ * A few large clouds are placed by hand and the rest of the sky stays open to the stars.
+ */
+float cloud(vec2 p) {
   float w = uTime * 0.00016;
-  float mass = textureLod(uNoise, p * 3.0 + vec2(w * 3.0, 0.62), 0.0).r;
-  float puff = textureLod(uNoise, p * 7.0 + vec2(w * 7.0, 0.1), 0.0).a * 0.60 + textureLod(uNoise, p * 19.0 + vec2(w * 19.0, 0.3), 0.0).a * 0.28 + textureLod(uNoise, p * 43.0, 0.0).a * 0.12;
-  return mass * 0.62 + puff * 0.38 + bias;
+  vec2 q = p - vec2(uTime * 0.00010, 0.0);
+  float e = mound(q, vec2(0.325, 0.082), vec2(0.066, 0.058));
+  e = max(e, mound(q, vec2(0.215, 0.040), vec2(0.060, 0.026)));
+  e = max(e, mound(q, vec2(0.170, 0.128), vec2(0.040, 0.034)));
+  e = max(e, mound(q, vec2(0.030, 0.034), vec2(0.115, 0.017)));
+  e = max(e, mound(q, vec2(0.082, 0.135), vec2(0.050, 0.042)));
+  e = max(e, mound(q, vec2(0.905, 0.075), vec2(0.050, 0.036)));
+  e = max(e, mound(q, vec2(0.700, 0.070), vec2(0.085, 0.046)));
+  e = max(e, mound(q, vec2(0.500, 0.105), vec2(0.060, 0.045)));
+  e = max(e, (0.016 - p.y) * 26.0);
+  float mass = textureLod(uNoise, p * 6.0 + vec2(w * 6.0, 0.62), 0.0).r;
+  float puff = textureLod(uNoise, p * 5.0 + vec2(w * 5.0, 0.1), 0.0).a * 0.50 + textureLod(uNoise, p * 13.0 + vec2(w * 13.0, 0.3), 0.0).a * 0.31 + textureLod(uNoise, p * 37.0, 0.0).a * 0.19;
+  return 0.50 + clamp(e, -1.0, 0.75) * 0.27 + (puff - 0.5) * 0.36 + (mass - 0.5) * 0.30;
 }
 
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -426,13 +447,12 @@ void main() {
     vec2 toSun = sunAt - p;
     toMoon.x -= floor(toMoon.x + 0.5);
     toSun.x -= floor(toSun.x + 0.5);
-    float bias = 0.055 * smoothstep(0.30, 0.02, length(toSun)) + 0.05 * smoothstep(0.10, 0.0, p.y) - 0.10 * smoothstep(0.055, 0.0, length(toMoon)) - 0.12 * smoothstep(0.030, 0.0, length(toSun));
-    float n = cloud(p, bias);
+    float n = cloud(p);
     float cover = smoothstep(0.510, 0.545, n) * smoothstep(0.0, 0.05, d.y) * smoothstep(0.97, 0.75, d.y);
     if (cover > 0.0) {
-      float body = smoothstep(0.525, 0.66, n);
-      float byMoon = clamp((n - cloud(p + normalize(toMoon + 1e-5) * 0.008, bias)) * 11.0 + 0.28, 0.0, 1.4);
-      float bySun = clamp((n - cloud(p + normalize(toSun + 1e-5) * 0.008, bias)) * 11.0 + 0.28, 0.0, 1.4);
+      float body = smoothstep(0.53, 0.70, n);
+      float byMoon = clamp((n - cloud(p + normalize(toMoon + 1e-5) * 0.009)) * 11.0 + 0.28, 0.0, 1.4);
+      float bySun = clamp((n - cloud(p + normalize(toSun + 1e-5) * 0.009)) * 11.0 + 0.28, 0.0, 1.4);
       float goldFall = 0.05 + 1.25 * exp(-length(toSun) * 7.5);
       float moonFall = 0.10 + 1.10 * exp(-length(toMoon) * 13.0);
       vec3 shade = mix(vec3(0.010, 0.019, 0.060), vec3(0.050, 0.026, 0.044), clamp(goldFall, 0.0, 1.0));
