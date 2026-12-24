@@ -121,16 +121,21 @@ const HAND: Record<string, { w: number; strokes: [number, number][][] }> = {
   a: { w: 1.15, strokes: [[[0, 0.1], [0.14, 0.35]], [[0.76, 0.85], [0.45, 1], [0.15, 0.6], [0.25, 0.08], [0.55, 0.1], [0.78, 0.85], [0.8, 0.25], [0.93, 0], [1.15, 0.12]]] },
 };
 
+/** Pen strokes of a line of handwriting, centred on x = 0 with its baseline at y = 0. */
+export function handwriting(text: string, s: number): THREE.Vector3[][] {
+  let pen = (-s * [...text].reduce((w, c) => w + HAND[c].w, 0)) / 2;
+  return [...text].flatMap((c) => {
+    const from = pen;
+    pen += HAND[c].w * s;
+    return HAND[c].strokes.map((stroke) => stroke.map(([px, py]) => v3(from + px * s, py * s, 0)));
+  });
+}
+
 /** Handwriting made of bulbs, centred on (x, y, z) and facing +z. */
 export function lightWriting(b: Builder, text: string, x: number, y: number, z: number, s: number): void {
-  const width = [...text].reduce((w, c) => w + HAND[c].w, 0);
-  let pen = x - (width * s) / 2;
-  for (const c of text) {
-    for (const stroke of HAND[c].strokes) {
-      const path = stroke.map(([px, py]) => v3(pen + px * s, y + py * s, z));
-      b.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path, false, "centripetal"), path.length * 4, 0.075, 4), [1, 0.5, 0.16], MAT.glow);
-      b.garland(path, { density: 5.5, spread: 0.02, size: 0.3, leafy: false, colors: [[1, 0.5, 0.17], [1, 0.58, 0.24]] });
-    }
-    pen += HAND[c].w * s;
+  for (const stroke of handwriting(text, s)) {
+    const path = stroke.map((p) => p.add(v3(x, y, z)));
+    b.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path, false, "centripetal"), path.length * 4, 0.075, 4), [1, 0.5, 0.16], MAT.glow);
+    b.garland(path, { density: 5.5, spread: 0.02, size: 0.3, leafy: false, colors: [[1, 0.5, 0.17], [1, 0.58, 0.24]] });
   }
 }

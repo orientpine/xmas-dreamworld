@@ -9,6 +9,8 @@ export class Controls {
   enabled = false;
   /** Adds up fresh input (new presses, radians turned); lets a camera move hand back control. */
   stir = 0;
+  /** While carried along, dragging only turns the head: an offset that eases back once let go. */
+  readonly glance = { on: false, yaw: 0, pitch: 0, idle: 0 };
   private readonly keys = new Set<string>();
   private readonly stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private readonly look = { id: -1, x: 0, y: 0 };
@@ -42,6 +44,26 @@ export class Controls {
     }
   }
 
+  /** Phones have no pointer lock at all, not even the call that ends one. */
+  unlock(): void {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  /** The head turns back to the front a moment after it is let go, by the shorter way. */
+  easeGlance(dt: number, on: boolean): void {
+    const g = this.glance;
+    if (on !== g.on) {
+      g.on = on;
+      this.look.id = -1;
+      this.surface.classList.toggle("gaze", on);
+    }
+    g.idle = this.look.id === -1 ? g.idle + dt : 0;
+    if (g.idle === 0) return;
+    const back = Math.exp(-dt * 1.5 * Math.min(1, g.idle));
+    g.yaw = Math.atan2(Math.sin(g.yaw), Math.cos(g.yaw)) * back;
+    g.pitch *= back;
+  }
+
   /** Walking input in the player's frame: x right, y forward, length up to 1. */
   walk(): { x: number; y: number; run: boolean } {
     const on = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
@@ -58,14 +80,21 @@ export class Controls {
   }
 
   private turn(dx: number, dy: number, rate: number): void {
+    if (this.glance.on) {
+      this.glance.yaw -= clamp(dx, -160, 160) * rate;
+      this.glance.pitch = clamp(this.glance.pitch - clamp(dy, -160, 160) * rate, -1, 1.2);
+      return;
+    }
     this.stir += (Math.abs(dx) + Math.abs(dy)) * rate;
     this.yaw -= clamp(dx, -160, 160) * rate;
     this.pitch = clamp(this.pitch - clamp(dy, -160, 160) * rate, -1.35, 1.45);
   }
 
   private down(e: PointerEvent): void {
-    if (!this.enabled) return;
-    if (e.pointerType === "mouse") {
+    if (!this.enabled && !this.glance.on) return;
+    if (this.glance.on) {
+      // The whole screen turns the head; there is nowhere to walk.
+    } else if (e.pointerType === "mouse") {
       if (document.pointerLockElement === this.surface) return;
       void this.lock();
     } else if (e.clientX < innerWidth * 0.45 && this.stick.id === -1) {

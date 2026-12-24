@@ -57,7 +57,11 @@ function sled(b: Builder): void {
     for (const z of [-1.4, 0, 1.2]) b.rod(v3(s * 0.85, 0, z), v3(s * 0.9, 0.6, z), 0.05, GOLD, MAT.chrome);
     b.garland(profile.map(([z, y], i) => v3(s * 1.1, y + 0.55 + 0.75 * (i / 5) ** 2, z)), { density: 6, spread: 0.03, size: 0.2, leafy: false, colors: [...WARM, ...PARTY] });
   }
-  b.sheet(5, 1, (u, v) => { const [z, y] = profile[Math.round(u * 5)]; return [(v - 0.5) * 2, y, z]; }, DARK, MAT.plaster);
+  b.sheet(5, 1, (u, v) => { const [z, y] = profile[Math.round(u * 5)]; return [(v - 0.5) * 2, y, z]; }, [0.3, 0.012, 0.018], MAT.plaster);
+  // The back is what a passenger walks up to: a gilded frame and a garland.
+  b.rod(v3(-1, 2.5, -2.07), v3(1, 2.5, -2.07), 0.06, GOLD, MAT.chrome);
+  for (const s of [-1, 1]) b.rod(v3(s, 1.2, -1.98), v3(s, 2.5, -2.08), 0.05, GOLD, MAT.chrome);
+  b.garland([v3(-0.95, 2.42, -2.16), v3(-0.5, 2.08, -2.16), v3(0, 1.95, -2.16), v3(0.5, 2.08, -2.16), v3(0.95, 2.42, -2.16)], { density: 9, spread: 0.05, size: 0.16, colors: [...WARM, ...PARTY] });
   // Santa, his sack, and one waving arm.
   b.mesh(new THREE.SphereGeometry(1, 12, 9).scale(0.62, 0.78, 0.58).translate(0, 1.75, -0.1), RED, MAT.plaster);
   b.mesh(new THREE.TorusGeometry(0.58, 0.08, 5, 16).rotateX(Math.PI / 2).translate(0, 1.6, -0.1), DARK, MAT.plaster);
@@ -72,6 +76,9 @@ function sled(b: Builder): void {
   b.mesh(new THREE.SphereGeometry(1, 12, 9).scale(0.85, 1.05, 0.7).translate(0, 1.95, -1.3), [0.2, 0.1, 0.05], MAT.plaster);
   b.bulb(v3(0, 1.6, 1.6), [1, 0.5, 0.16], 1.6, 0, 0.5, 0);
 }
+
+/** Where the team is told to fly: position, direction, the direction a moment later, and its size. */
+export interface Course { at: THREE.Vector3; ahead: THREE.Vector3; later: THREE.Vector3; scale: number }
 
 /** Santa's team circles the visitor in a figure of eight: low overhead, then far off across the moon. */
 export class Sleigh {
@@ -111,7 +118,27 @@ export class Sleigh {
     return out.set(this.centre.x + 105 * Math.sin(phase * 2) + 8 * far, this.centre.y + 21 + 53 * far, this.centre.z - 124 * far + 6);
   }
 
-  update(time: number, dt: number, eye: THREE.Vector3): void {
+  /** Place of the passenger, behind Santa, at this very moment of the course. */
+  seat(course: Course): THREE.Vector3 {
+    this.place(course);
+    return v3(0, 4.7, -12.6).applyMatrix4(this.placed);
+  }
+
+  private place({ at, ahead, later, scale }: Course): void {
+    const side = v3(0, 1, 0).cross(ahead).normalize();
+    const up = ahead.clone().cross(side).addScaledVector(side, later.dot(side) * 1.6).normalize();
+    side.copy(up).cross(ahead).normalize();
+    this.placed.makeBasis(side.multiplyScalar(scale), up.multiplyScalar(scale), ahead.clone().multiplyScalar(scale)).setPosition(at);
+  }
+
+  /** The usual figure of eight around the visitor. */
+  private loop(): Course {
+    const at = this.at(this.phase, v3(0, 0, 0));
+    const towards = (lead: number) => this.at(this.phase + lead, v3(0, 0, 0)).sub(at).normalize();
+    return { at, ahead: towards(0.02), later: towards(0.12), scale: SCALE };
+  }
+
+  update(time: number, dt: number, eye: THREE.Vector3, course?: Course): void {
     // Beside the hanging village the loop swings wide so the team never flies through it.
     const aside = 80 * smoothstep(-205, -235, eye.z) * smoothstep(-370, -340, eye.z);
     const goal = v3(eye.x + aside, eye.y, eye.z);
@@ -119,13 +146,7 @@ export class Sleigh {
     else this.centre.lerp(goal, 1 - Math.exp(-dt * 0.25));
     this.phase += (dt * Math.PI * 2) / LAP;
 
-    const p = this.at(this.phase, v3(0, 0, 0));
-    const ahead = this.at(this.phase + 0.02, v3(0, 0, 0)).sub(p).normalize();
-    const later = this.at(this.phase + 0.12, v3(0, 0, 0)).sub(p).normalize();
-    const side = v3(0, 1, 0).cross(ahead).normalize();
-    const up = ahead.clone().cross(side).addScaledVector(side, later.dot(side) * 1.6).normalize();
-    side.copy(up).cross(ahead).normalize();
-    this.placed.makeBasis(side.multiplyScalar(SCALE), up.multiplyScalar(SCALE), ahead.multiplyScalar(SCALE)).setPosition(p);
+    this.place(course ?? this.loop());
 
     const tail = v3(0, 0.9, -11.5).applyMatrix4(this.placed);
     if (this.started && this.tail.distanceTo(tail) < 20) this.dust.shed(time, dt, 130, this.tail, tail, 2.6);
