@@ -38,3 +38,5 @@ bun run deploy   # dist/를 gh-pages 브랜치에 올리기
 ```
 
 3D 라이브러리로 [three.js](https://threejs.org) (MIT)를 씁니다.
+
+글꼴은 Cormorant Garamond와 고운바탕(모두 SIL OFL 1.1)에서 쓰는 글자만 담았습니다. 라이선스는 `public/fonts-LICENSE.txt`에 있습니다.

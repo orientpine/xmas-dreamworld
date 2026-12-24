@@ -15,7 +15,6 @@ export const SPAWN = { x: 0.8, z: 7 };
 
 export interface Viewpoint {
   name: string;
-  line: string;
   x: number;
   z: number;
   /** Radians; 0 looks along -z, positive turns left. */
@@ -24,14 +23,14 @@ export interface Viewpoint {
 }
 
 export const VIEWPOINTS: Viewpoint[] = [
-  { name: "전구 거리", line: "집들이 길 위로 몸을 기울여 인사해요", x: SPAWN.x, z: SPAWN.z, yaw: 0.16, pitch: 0.23 },
-  { name: "광장의 큰 트리", line: "선물과 불빛을 가득 안고 기다리고 있었어요", x: 0, z: -112, yaw: -0.08, pitch: 0.34 },
-  { name: "떠오른 집들", line: "눈을 얹은 채 집들이 천천히 떠올라요", x: 0, z: -166, yaw: 0.1, pitch: 0.28 },
-  { name: "거꾸로 매달린 마을", line: "얼음 다리 한가운데에서 위를 올려다보세요", x: 0, z: -262, yaw: 0, pitch: 0.62 },
-  { name: "장식볼 속 마을", line: "유리 안으로 그대로 걸어 들어갈 수 있어요", x: 0, z: -357, yaw: 0, pitch: 0.28 },
-  { name: "끝없는 설원", line: "마을 밖으로 금빛 구름이 밀려와요", x: 17, z: -446, yaw: -Math.PI / 2 + 0.12, pitch: 0.24 },
-  { name: "빛의 나무", line: "빛의 길을 따라 하늘 위로 올라가 보세요", x: 0, z: -467, yaw: 0, pitch: 0.34 },
-  { name: "꿈의 꼭대기", line: "걸어온 모든 불빛이 발아래 펼쳐져요", x: SUMMIT.x + 1.6, z: SUMMIT.z + 7.3, yaw: 0.3, pitch: 0.12 },
+  { name: "전구 거리", x: SPAWN.x, z: SPAWN.z, yaw: 0.16, pitch: 0.23 },
+  { name: "광장의 큰 트리", x: 0, z: -112, yaw: -0.08, pitch: 0.34 },
+  { name: "떠오른 집들", x: 0, z: -166, yaw: 0.1, pitch: 0.28 },
+  { name: "거꾸로 매달린 마을", x: 0, z: -262, yaw: 0, pitch: 0.62 },
+  { name: "장식볼 속 마을", x: 0, z: -357, yaw: 0, pitch: 0.28 },
+  { name: "끝없는 설원", x: 17, z: -446, yaw: -Math.PI / 2 + 0.12, pitch: 0.24 },
+  { name: "빛의 나무", x: 0, z: -467, yaw: 0, pitch: 0.34 },
+  { name: "꿈의 꼭대기", x: SUMMIT.x + 1.6, z: SUMMIT.z + 7.3, yaw: 0.3, pitch: 0.12 },
 ];
 
 /** Centre line of the road; it bends gently inside the street. */

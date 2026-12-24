@@ -23,7 +23,6 @@ const intro = $("#intro");
 const startButton = $<HTMLButtonElement>("#start");
 const startLabel = $("#start span");
 const hud = $("#hud");
-const place = $("#place");
 const params = new URLSearchParams(location.search);
 const option = (name: string): number | undefined => {
   const value = Number.parseFloat(params.get(name) ?? "");
@@ -63,9 +62,8 @@ async function main(): Promise<void> {
     uReveal: { value: 0 },
   };
 
-  const world: World = await buildWorld(shared, moon, touch, (done, label) => {
+  const world: World = await buildWorld(shared, moon, touch, (done) => {
     startButton.style.setProperty("--done", `${Math.round(done * 100)}%`);
-    if (label) startLabel.textContent = label;
   });
   const panorama = touch ? new Panorama(renderer, shared) : undefined;
   const sky = new THREE.Mesh(
@@ -149,7 +147,6 @@ async function main(): Promise<void> {
   });
   let stride = 0;
   let bob = 0;
-  let caption = 0;
 
   const spots = VIEWPOINTS.map((v) => new THREE.Vector3(v.x, surfaceAt(v.x, v.z, 99), v.z));
 
@@ -221,11 +218,6 @@ async function main(): Promise<void> {
     if (found.has(v.name)) return;
     if (found.size > 0) sound.chime();
     found.add(v.name);
-    $("#place strong").textContent = v.name;
-    $("#place span").textContent = v.line;
-    place.classList.add("on");
-    caption = 6;
-    $("#places b").textContent = `${found.size} / ${VIEWPOINTS.length}`;
     placeButtons[index].classList.add("seen");
     if (index === VIEWPOINTS.length - 1) openView();
   };
@@ -334,7 +326,6 @@ async function main(): Promise<void> {
       if (reveal) pan(dt);
       else move(dt);
     }
-    if (caption > 0 && (caption -= dt) <= 0) place.classList.remove("on");
 
     const sway = started || calm ? 0 : 1;
     camera.position.set(feet.x + Math.sin(time * 0.21) * 0.5 * sway, feet.y + EYE + (calm ? 0 : Math.sin(bob * 3.8) * 0.028), feet.z);
@@ -379,7 +370,16 @@ async function main(): Promise<void> {
   // Geometry leaves main memory once uploaded, so a lost graphics context needs a fresh start.
   canvas.addEventListener("webglcontextrestored", () => location.reload());
 
-  startLabel.textContent = "걷기 시작";
+  let rest = 0;
+  /** Lets the controls surface for a moment. */
+  const wake = (ms = 2600) => {
+    document.body.classList.remove("quiet");
+    clearTimeout(rest);
+    rest = window.setTimeout(() => document.body.classList.add("quiet"), ms);
+  };
+  addEventListener("pointerdown", () => { if (started) wake(); });
+  startLabel.textContent = "들어가기";
+  startButton.classList.add("ready");
   startButton.disabled = false;
   startButton.addEventListener("click", () => {
     started = true;
@@ -392,10 +392,14 @@ async function main(): Promise<void> {
       if (e.target === intro && e.propertyName === "opacity") intro.hidden = true;
     });
     hud.hidden = false;
+    wake(6000);
     announce(VIEWPOINTS.indexOf(spot));
     startButton.blur();
   });
-  document.addEventListener("pointerlockchange", () => hud.classList.toggle("paused", started && document.pointerLockElement === null));
+  document.addEventListener("pointerlockchange", () => {
+    document.body.classList.toggle("paused", started && document.pointerLockElement === null);
+    if (started) wake();
+  });
   const toggle = (id: string, apply: (on: boolean) => void) => {
     const button = $<HTMLButtonElement>(id);
     button.addEventListener("click", () => {
@@ -412,4 +416,5 @@ async function main(): Promise<void> {
 main().catch((e: Error) => {
   console.error(e);
   startLabel.textContent = "이 브라우저에서는 3D 화면을 열 수 없어요";
+  startButton.classList.add("ready");
 });

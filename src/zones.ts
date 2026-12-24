@@ -11,7 +11,6 @@ export interface Circle { x: number; z: number; r: number }
 export interface Shade { x: number; z: number; r: number; h: number }
 
 export interface Zone {
-  name: string;
   build: (b: Builder, solids: Circle[], shades: Shade[]) => void;
 }
 
@@ -540,13 +539,13 @@ function markers(b: Builder): void {
 }
 
 export const ZONES: Zone[] = [
-  { name: "먼 산에 마을을 짓는 중", build: backdrop },
-  { name: "전구를 하나씩 거는 중", build: street },
-  { name: "언덕에 집을 올리는 중", build: hillside },
-  { name: "탑을 하늘까지 감는 중", build: plaza },
-  { name: "집들을 띄우는 중", build: meadow },
-  { name: "호수를 얼리는 중", build: lake },
-  { name: "마을을 거꾸로 매다는 중", build: hanging },
-  { name: "유리볼에 눈을 채우는 중", build: ornament },
-  { name: "마지막 나무에 불을 켜는 중", build: (b, solids) => { finale(b, solids); ascent(b); snowfield(b, solids); markers(b); } },
+  { build: backdrop },
+  { build: street },
+  { build: hillside },
+  { build: plaza },
+  { build: meadow },
+  { build: lake },
+  { build: hanging },
+  { build: ornament },
+  { build: (b, solids) => { finale(b, solids); ascent(b); snowfield(b, solids); markers(b); } },
 ];

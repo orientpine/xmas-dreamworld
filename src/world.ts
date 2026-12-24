@@ -295,26 +295,26 @@ function people(uniforms: Uniforms): { mesh: THREE.InstancedMesh; walk: World["w
   };
 }
 
-export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: boolean, progress: (done: number, label: string) => void): Promise<World> {
+export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: boolean, progress: (done: number) => void): Promise<World> {
   const defines = lite ? { LITE: "" } : {};
   const solids: Circle[] = [];
   const shades: Shade[] = [];
   const builders: Builder[] = [];
   const steps = ZONES.length * 2 + 5;
   let step = 0;
-  const report = async (label: string) => {
-    progress(step++ / steps, label);
+  const report = async () => {
+    progress(step++ / steps);
     await breathe();
   };
 
   for (const [i, zone] of ZONES.entries()) {
-    await report(zone.name);
+    await report();
     const b = new Builder(1200 + i * 17);
     zone.build(b, solids, shades);
     builders.push(b);
   }
 
-  await report("숲과 집을 심는 중");
+  await report();
   const planted = new Builder(4242);
   const scenery = new Scenery(planted, solids);
   builders.push(planted);
@@ -329,7 +329,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
   const sparks: Glitter[] = [];
   let horizon = true;
   for (let b = builders.shift(); b; b = builders.shift()) {
-    await report("불빛을 눈 위에 번지게 하는 중");
+    await report();
     // The first zone is the horizon: always in view, never thinned.
     if (horizon) {
       solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
@@ -353,7 +353,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
   const across = range(-104, 104, 190, 1.35);
   const cuts = [92, 0, -60, -120, -200, -300, -400, -516];
   for (let i = 0; i < cuts.length - 1; i++) {
-    if (i % 3 === 0) await report("눈을 덮는 중");
+    if (i % 3 === 0) await report();
     unmirrored.add(new THREE.Mesh(groundPatch(across, range(cuts[i], cuts[i + 1], Math.round((cuts[i] - cuts[i + 1]) / 1.1)), field, shades, moon, canopy, 1.5), ground));
   }
   unmirrored.add(new THREE.Mesh(groundPatch(range(FINE.x0, FINE.x1, 165), range(FINE.z1, FINE.z0, 165), field, shades, moon, canopy), ground));
@@ -400,6 +400,6 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
   const crowd = people(shared);
   solid.add(crowd.mesh);
   for (const group of [solid, lights, unmirrored]) releaseAfterUpload(group);
-  progress(1, "");
+  progress(1);
   return { solid, lights, unmirrored, solids, prune, walkPeople: crowd.walk };
 }
