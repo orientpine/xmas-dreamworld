@@ -6,7 +6,7 @@ type Transform = (v: THREE.Vector3) => void;
 
 /** Surface kinds understood by the world shader. */
 export const MAT = {
-  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9, far: 10,
+  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9, far: 10, fir: 11,
 } as const;
 
 /** How a bulb moves: twinkle, chasing wave, circling the glass ball or the light tree, rising lantern; `far` kinds ignore fog. */
@@ -114,11 +114,14 @@ export class Builder {
         uv.push(i / nu, j / nv);
       }
     }
+    const same = (p: number, q: number) => Math.abs(pos[p * 3] - pos[q * 3]) + Math.abs(pos[p * 3 + 1] - pos[q * 3 + 1]) + Math.abs(pos[p * 3 + 2] - pos[q * 3 + 2]) < 1e-6;
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
         const a = j * (nu + 1) + i;
         const c = a + nu + 1;
-        idx.push(a, a + 1, c, a + 1, c + 1, c);
+        // Rows that shrink to a point leave one triangle per step, not two.
+        if (!same(a, a + 1)) idx.push(a, a + 1, c);
+        if (!same(c, c + 1)) idx.push(a + 1, c + 1, c);
       }
     }
     const g = new THREE.BufferGeometry();

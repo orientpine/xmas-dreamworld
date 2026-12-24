@@ -185,6 +185,13 @@ void main() {
     alb *= 0.25;
   } else if (mat == 7.0) {
     alb *= 0.5 + texture2D(uNoise, q * 1.7).g;
+  } else if (mat == 11.0) {
+    // Fir bough: snow lies on top and frays into needles towards the rim (v = 0); the underside stays dark.
+    float clump = texture2D(uNoise, q * 0.42).r * 0.6 + texture2D(uNoise, q * 1.9).g * 0.4;
+    float frost = gl_FrontFacing ? smoothstep(0.10, 0.44, vUv.y + (clump - 0.5) * 0.75) : 0.0;
+    alb = mix(vCol * (0.5 + 1.3 * clump), vec3(0.50, 0.62, 0.92), frost * 0.9);
+    moonWrap = 0.25 * frost;
+    rim = 0.10 + 0.12 * frost;
   } else if (mat == 8.0) {
     emit += vCol * 2.1;
   } else if (mat == 9.0) {

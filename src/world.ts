@@ -32,7 +32,7 @@ function releaseAfterUpload(root: THREE.Object3D): void {
     const g: THREE.BufferGeometry = o.geometry;
     g.computeBoundingSphere();
     for (const a of [...Object.values(g.attributes), g.index]) {
-      if (a instanceof THREE.BufferAttribute) a.onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0); });
+      if (a instanceof THREE.BufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0); });
     }
   });
 }
@@ -389,14 +389,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: bo
       s.share = Math.min(1, Math.max(0.1, (s.landmark ? landmarkDetail : detail) / Math.max(1, gap(eye, s.bounds))));
       s.points.geometry.setDrawRange(0, Math.ceil(s.total * s.share));
     }
-    for (const { mesh, simple, total } of blocks) {
-      const close = gap(eye, mesh.boundingSphere!) < reach * 0.22;
-      mesh.visible = close || !simple;
-      mesh.count = Math.ceil(total * share);
-      if (!simple) continue;
-      simple.visible = !close;
-      simple.count = mesh.count;
-    }
+    for (const block of blocks) block.arrange(eye, share, reach * 0.16);
   };
 
   const crowd = people(shared);

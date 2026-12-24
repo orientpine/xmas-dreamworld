@@ -33,7 +33,12 @@ function free(x: number, z: number, room: number): boolean {
 }
 
 /** A stretch of scenery; `simple` stands in for `mesh` when seen from afar. */
-export interface Block { mesh: THREE.InstancedMesh; simple?: THREE.InstancedMesh; total: number }
+export interface Block {
+  mesh: THREE.InstancedMesh;
+  simple?: THREE.InstancedMesh;
+  /** Draws the first `share` of the items, whole within `ring` metres of the eye and simplified beyond. */
+  arrange: (eye: THREE.Vector3, share: number, ring: number) => void;
+}
 
 /** Forests, hamlets and lamplit lanes that cover every slope around the walk. */
 export class Scenery {
@@ -185,34 +190,30 @@ function model(build: (b: Builder) => void): THREE.BufferGeometry {
   return surface(b, new Float32Array(b.pos.length));
 }
 
-/** Nine-metre fir whose drooping boughs carry separate pillows of snow. */
+/** Nine-metre fir of drooping, fingered boughs. */
 function snowyPine(b: Builder): void {
   b.rod(v3(0, -0.3, 0), v3(0, 2, 0), 0.2, [0.03, 0.02, 0.02], MAT.wood, 5);
-  const layers = 6;
+  const layers = 7;
   for (let i = 0; i < layers; i++) {
     const t = i / layers;
     const r = 2.75 * (1 - t) ** 0.9 + 0.25;
-    const base = 0.9 + t * 7;
     const tall = 2.7 - t * 1.1;
-    const spin = i * 1.9;
-    const bough = (reach: number, lift: number) => (u: number, v: number): [number, number, number] => {
-      const a = -u * Math.PI * 2 + spin;
-      const finger = Math.sin(u * Math.PI * 2 * 6);
-      const out = r * reach * (1 - v) * (1 + 0.2 * finger * (1 - v));
-      return [Math.cos(a) * out, base + lift + tall * v ** 1.25 - (0.35 - 0.16 * finger) * (1 - v) * r * 0.42, Math.sin(a) * out];
-    };
-    b.sheet(12, 2, bough(1, 0), NEEDLES, MAT.foliage);
-    b.sheet(12, 2, bough(0.86, 0.2), SNOW, MAT.snow);
+    b.sheet(14, 2, (u, v) => {
+      const a = -u * Math.PI * 2 + i * 1.9;
+      const finger = Math.sin(u * Math.PI * 2 * 7);
+      const out = r * (1 - v) * (1 + 0.2 * finger * (1 - v));
+      return [Math.cos(a) * out, 0.9 + t * 7 + tall * v ** 1.25 - (0.35 - 0.16 * finger) * (1 - v) * r * 0.42, Math.sin(a) * out];
+    }, NEEDLES, MAT.fir);
   }
 }
 
 function distantPine(b: Builder): void {
-  for (let i = 0; i < 3; i++) {
-    const r = 2.6 - i * 0.75;
-    const base = 0.8 + i * 2.4;
-    const cone = (k: number, lift: number) => (u: number, v: number): [number, number, number] => [Math.cos(-u * 6.2832 + i) * r * k * (1 - v), base + lift + 3.6 * v, Math.sin(-u * 6.2832 + i) * r * k * (1 - v)];
-    b.sheet(7, 1, cone(1, 0), NEEDLES, MAT.foliage);
-    b.sheet(7, 1, cone(0.8, 0.45), SNOW, MAT.snow);
+  for (let i = 0; i < 4; i++) {
+    const r = 2.65 - i * 0.6;
+    b.sheet(7, 1, (u, v) => {
+      const a = -u * Math.PI * 2 + i;
+      return [Math.cos(a) * r * (1 - v), 0.7 + i * 1.85 + 3.1 * v, Math.sin(a) * r * (1 - v)];
+    }, NEEDLES, MAT.fir);
   }
 }
 
@@ -253,22 +254,48 @@ function instanced(items: Item[], shape: THREE.BufferGeometry, material: THREE.S
     const order = block.map((o) => ({ o, k: mix() })).sort((a, b) => a.k - b.k).map((e) => e.o);
     const spots = new Float32Array(order.flatMap((o) => [o.x, o.y + 1.2, o.z]));
     const up = new Float32Array(order.flatMap(() => [0, 1, 0]));
-    const warm = new THREE.InstancedBufferAttribute(field.bake(spots, up), 3);
+    const warm = field.bake(spots, up);
+    const m = new THREE.Matrix4();
+    const places = new Float32Array(order.length * 16);
+    order.forEach((o, i) => m.makeRotationY(o.yaw).scale(v3(o.s, o.s, o.s)).setPosition(o.x, o.y, o.z).toArray(places, i * 16));
     const spawn = (from: THREE.BufferGeometry) => {
       const g = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(from.attributes)) g.setAttribute(name, a);
       g.setIndex(from.index);
-      g.setAttribute("aWarm", warm);
-      return new THREE.InstancedMesh(g, material, order.length);
+      g.setAttribute("aWarm", new THREE.InstancedBufferAttribute(warm.slice(), 3).setUsage(THREE.DynamicDrawUsage));
+      const mesh = new THREE.InstancedMesh(g, material, order.length);
+      (mesh.instanceMatrix.array as Float32Array).set(places);
+      return mesh;
     };
     const mesh = spawn(shape);
-    const m = new THREE.Matrix4();
-    order.forEach((o, i) => mesh.setMatrixAt(i, m.makeRotationY(o.yaw).scale(v3(o.s, o.s, o.s)).setPosition(o.x, o.y, o.z)));
     mesh.computeBoundingSphere();
-    if (!simple) return { mesh, total: order.length };
+    if (!simple) return { mesh, arrange: (_, share) => { mesh.count = Math.ceil(order.length * share); } };
     const plain = spawn(simple);
-    plain.instanceMatrix = mesh.instanceMatrix;
     plain.boundingSphere = mesh.boundingSphere;
-    return { mesh, simple: plain, total: order.length };
+    const fill = (to: THREE.InstancedMesh, picks: number[]) => {
+      const glow = to.geometry.getAttribute("aWarm") as THREE.InstancedBufferAttribute;
+      picks.forEach((from, i) => {
+        (to.instanceMatrix.array as Float32Array).set(places.subarray(from * 16, from * 16 + 16), i * 16);
+        (glow.array as Float32Array).set(warm.subarray(from * 3, from * 3 + 3), i * 3);
+      });
+      to.count = picks.length;
+      to.visible = picks.length > 0;
+      to.instanceMatrix.needsUpdate = glow.needsUpdate = true;
+    };
+    let before = "";
+    return {
+      mesh, simple: plain,
+      arrange: (eye, share, ring) => {
+        const total = Math.ceil(order.length * share);
+        const all = order.slice(0, total).map((_, i) => i);
+        const close = all.filter((i) => Math.hypot(order[i].x - eye.x, order[i].y - eye.y, order[i].z - eye.z) < ring);
+        const now = `${total}:${close.join()}`;
+        if (now === before) return;
+        before = now;
+        const whole = new Set(close);
+        fill(mesh, close);
+        fill(plain, all.filter((i) => !whole.has(i)));
+      },
+    };
   });
 }

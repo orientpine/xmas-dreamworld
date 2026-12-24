@@ -280,14 +280,12 @@ export function pine(b: Builder, x: number, y: number, z: number, h: number, bul
     const base = y + h * (0.12 + t * 0.72);
     const tall = h * 0.3 * (1 - t * 0.25);
     const spin = b.rnd() * 6;
-    const cone = (grow: number, lift: number) => (u: number, v: number): [number, number, number] => {
+    b.sheet(14, 2, (u, v) => {
       const a = -u * Math.PI * 2 + spin;
-      const jag = 1 + 0.16 * Math.sin(u * Math.PI * 2 * 7);
-      const rr = r * grow * (1 - v) * (1 + (jag - 1) * (1 - v));
-      return [x + Math.cos(a) * rr, base + lift + tall * v - (jag - 1) * r * 0.5 * (1 - v), z + Math.sin(a) * rr];
-    };
-    b.sheet(16, 2, cone(1, 0), [0.012, 0.035, 0.04], MAT.foliage);
-    b.sheet(16, 2, cone(0.82, tall * 0.13), SNOW, MAT.snow);
+      const jag = 0.16 * Math.sin(u * Math.PI * 2 * 7);
+      const rr = r * (1 - v) * (1 + jag * (1 - v));
+      return [x + Math.cos(a) * rr, base + tall * v - jag * r * 0.5 * (1 - v), z + Math.sin(a) * rr];
+    }, [0.012, 0.035, 0.04], MAT.fir);
   }
   for (let i = 0; i < bulbs; i++) {
     const t = (i + 0.5) / bulbs;
