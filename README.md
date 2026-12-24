@@ -37,6 +37,8 @@ bun run build    # dist/ 만들기
 bun run deploy   # dist/를 gh-pages 브랜치에 올리기
 ```
 
+배포는 새 묶음을 더하기만 하고 옛 묶음을 지우지 않습니다. 이미 열려 있는 화면은 옛 파일로 계속 돌아갑니다.
+
 3D 라이브러리로 [three.js](https://threejs.org) (MIT)를 씁니다.
 
 글꼴은 Cormorant Garamond와 고운바탕(모두 SIL OFL 1.1)에서 쓰는 글자만 담았습니다. 라이선스는 `public/fonts-LICENSE.txt`에 있습니다.
