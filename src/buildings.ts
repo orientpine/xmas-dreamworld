@@ -105,7 +105,9 @@ function chimney(b: Builder, x: number, y: number, z: number, h: number): void {
   b.box(0.8, h, 0.8, x, y, z, [0.17, 0.065, 0.05], MAT.stone);
   b.box(1.02, 0.18, 1.02, x, y + h, z, [0.12, 0.06, 0.055], MAT.stone, 3);
   b.ball(0.6, x, y + h + 0.16, z, SNOW, MAT.snow, 9, 0.45);
-  for (let k = 0; k < 7; k++) b.bulb(v3(x, y + h + 0.5, z), [0.15, 0.17, 0.25], 1.1, BULB.smoke, k / 7, 0);
+  // Smoke has one size and always rises: none from chimneys that hang down or belong to a miniature.
+  const rise = b.toWorld(v3(x, y + h + 1, z)).y - b.toWorld(v3(x, y + h, z)).y;
+  if (rise > 0.7) for (let k = 0; k < 7; k++) b.bulb(v3(x, y + h + 0.5, z), [0.15, 0.17, 0.25], 1.1, BULB.smoke, k / 7, 0);
 }
 
 export interface TownhouseOptions {

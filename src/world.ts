@@ -211,7 +211,7 @@ const range = (from: number, to: number, n: number, bend = 1) =>
 
 interface Crowd { mesh: THREE.InstancedMesh; bounds: THREE.Sphere }
 
-function people(uniforms: Uniforms): { crowds: Crowd[]; walk: World["walkPeople"] } {
+export function people(uniforms: Uniforms): { crowds: Crowd[]; walk: World["walkPeople"] } {
   const b = new Builder(77);
   const limb: number[] = [];
   const COAT: RGB = [1, 0, 0];
@@ -287,6 +287,7 @@ function people(uniforms: Uniforms): { crowds: Crowd[]; walk: World["walkPeople"
     mesh.setMatrixAt(i, m.makeRotationY(yaw).scale(v3(s, s, s)).setPosition(x, Math.max(0, terrainHeight(x, z)), z));
   standing.forEach(([x, z, yaw], i) => set(onlookers, i, x, z, yaw, 0.98));
   [[15.5, -443.4, 1.35], [16.1, -443.1, 1.5]].forEach(([x, z, yaw], i) => set(viewers, i, x, z, yaw, 0.98));
+  for (const { mesh } of [onlookers, viewers]) mesh.computeBoundingSphere();
   return {
     crowds: [strollers, onlookers, viewers, skating],
     walk: (_, dt) => {
