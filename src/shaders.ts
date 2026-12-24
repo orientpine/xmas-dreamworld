@@ -360,6 +360,10 @@ ${BOB}
 uniform float uPixels;
 uniform float uBoost;
 uniform float uReveal;
+/** Seconds since the coloured wave left the town tree, and how strongly it shows. */
+uniform vec2 uWave;
+/** How far up the town tree is lit, and how dark the rest of it is. */
+uniform vec2 uGrand;
 uniform vec3 uBall;
 uniform vec3 uTree;
 uniform float uMirror;
@@ -411,6 +415,17 @@ void main() {
 #else
   p.y += bobOffset(aBob);
 #endif
+  vec3 tint = aCol;
+  vec2 town = p.xz - vec2(0.0, -140.0);
+  if (uGrand.y > 0.0 && dot(town, town) < 90.0 && p.y < 27.0) pulse *= mix(1.0, smoothstep(p.y / 26.0 - 0.02, p.y / 26.0 + 0.04, uGrand.x), uGrand.y);
+  if (uWave.y > 0.0) {
+    float age = uWave.x - length(town) / 52.0;
+    if (age > 0.0) {
+      vec3 hue = 0.5 + 0.5 * cos(6.2832 * (age * 0.16 - length(town) * 0.006 + phase * 0.12 + vec3(0.0, 0.33, 0.67)));
+      tint = mix(tint, hue * hue * max(tint.r, tint.b) * 1.7, uWave.y * 0.85 * smoothstep(0.0, 0.5, age));
+      pulse *= 1.0 + 4.5 * exp(-age * 1.9) * uWave.y;
+    }
+  }
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   // The sprite is wider than the bulb so the halo has room; tiny sprites trade size for brightness.
@@ -423,7 +438,7 @@ void main() {
   float clip = uMirror > 0.5 && p.y < 0.0 ? 0.0 : 1.0;
   // From the summit the far town may shine brighter than its size allows.
   vSoft = step(6.5, kind);
-  vCol = aCol * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
+  vCol = tint * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
 }
 `;
 
@@ -541,6 +556,8 @@ void main() {
 
   // Aurora: a stack of thin slices through folded curtains.
   if (uAurora > 0.01 && d.y > 0.02) {
+    // Beyond its usual strength the single curtain unfolds into many that span the sky.
+    float full = clamp(uAurora - 1.4, 0.0, 1.0);
     vec3 a = vec3(0.0);
     for (int i = 0; i < AURORA_STEPS; i++) {
       float t = float(i) / float(AURORA_STEPS);
@@ -548,10 +565,15 @@ void main() {
       float fold = texture2D(uNoise, p * 0.085 + vec2(uTime * 0.0016, 0.13)).r;
       float ray = texture2D(uNoise, vec2(p.x * 0.42 + fold * 1.6 + uTime * 0.004, 0.31)).a;
       float band = smoothstep(0.050, 0.0, abs(fold - 0.52));
-      vec3 tint = mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.12, 0.95), smoothstep(0.1, 0.95, t));
+      if (full > 0.0) {
+        float wide = texture2D(uNoise, p * 0.15 + vec2(0.37 - uTime * 0.0022, 0.6 + fold * 0.12)).r;
+        band += full * 0.8 * smoothstep(0.075, 0.0, abs(fract(wide * 3.0) - 0.5) / 3.0);
+      }
+      vec3 tint = mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.12, 0.95), smoothstep(0.1, mix(0.95, 0.55, full), t));
+      tint = mix(tint, tint.brg + vec3(0.1, 0.0, 0.1), full * smoothstep(0.55, 0.70, texture2D(uNoise, p * 0.05 + 0.4).r));
       a += tint * band * (0.10 + 1.5 * smoothstep(0.35, 0.75, ray)) * (1.0 - t) * (1.0 - t);
     }
-    c += a / float(AURORA_STEPS) * 0.85 * uAurora * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
+    c += a / float(AURORA_STEPS) * 0.85 * min(uAurora, 1.4) * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
   }
 
 #endif
@@ -855,5 +877,93 @@ void main() {
   }
   float shade = clamp(1.0 - sum * reach * 0.34, 0.25, 1.0);
   gl_FragColor = vec4(vec3(mix(shade, 1.0, smoothstep(120.0, 260.0, -p.z))), 1.0);
+}
+`;
+
+/** Every firework in one draw: a slot per shell, each a rocket for uRise seconds and then a burst. */
+export const fireworkVertex = /* glsl */ `
+uniform float uTime;
+uniform float uPixels;
+/** Burst point and launch time of each slot. */
+uniform vec4 uShell[SLOTS];
+/** Colour and rise time of each slot. */
+uniform vec4 uTint[SLOTS];
+attribute vec3 aDir;
+/** slot, seed, spread in metres */
+attribute vec3 aSpark;
+varying vec3 vCol;
+void main() {
+  int slot = int(aSpark.x + 0.5);
+  vec4 shell = uShell[slot];
+  vec4 tint = uTint[slot];
+  float age = uTime - shell.w;
+  float seed = aSpark.y;
+  float burst = age - tint.w;
+  vec3 p = shell.xyz;
+  float bright = 0.0;
+  float size = 0.9;
+  if (age > 0.0 && burst < 0.0) {
+    // The rocket: a few sparks strung out behind the head.
+    float t = max(0.0, age - seed * 0.28) / tint.w;
+    p.y -= 62.0 * (1.0 - t) * (1.0 - t);
+    p.x += sin(t * 9.0 + shell.x) * 0.5;
+    bright = step(seed, 0.12) * (1.0 - seed * 7.0) * 0.9;
+    vCol = vec3(1.0, 0.6, 0.25);
+  } else if (burst >= 0.0 && burst < 2.7) {
+    float fall = aSpark.z < 22.0 ? 6.5 : 3.0;
+    p += aDir * aSpark.z * (1.0 - exp(-2.5 * burst)) - vec3(0.0, fall * burst * burst * 0.5, 0.0);
+    float fade = 1.0 - smoothstep(1.1 + seed * 0.7, 2.0 + seed * 0.7, burst);
+    float flicker = mix(1.0, step(0.45, fract(seed * 37.0 + uTime * 9.0)) * 1.6, smoothstep(0.9, 1.5, burst));
+    bright = fade * flicker;
+    vCol = mix(tint.rgb, vec3(1.0, 0.92, 0.8), exp(-burst * 7.0));
+    size = 1.15 - 0.2 * burst;
+  }
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = bright > 0.004 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_PointSize = clamp(size * 3.0 * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.05);
+  vCol *= bright * 1.5;
+}
+`;
+
+/** Writing in the sky: each light appears when the pen has passed it. */
+export const inkVertex = /* glsl */ `
+uniform float uTime;
+uniform float uPixels;
+/** Pen position along the text, and overall brightness. */
+uniform vec2 uPen;
+attribute float aAt;
+varying vec3 vCol;
+void main() {
+  float wet = uPen.x - aAt;
+  vec4 mv = viewMatrix * vec4(position, 1.0);
+  gl_Position = wet > 0.0 && uPen.y > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_PointSize = clamp(2.6 * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.06);
+  float twinkle = 0.8 + 0.2 * sin(uTime * 3.0 + aAt * 900.0);
+  vCol = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.9, 0.7), exp(-wet * 60.0)) * twinkle * uPen.y * (0.75 + 1.6 * exp(-wet * 60.0));
+}
+`;
+
+/** The collected star shards. */
+export const shardVertex = /* glsl */ `
+uniform float uPixels;
+attribute float aSize;
+varying float vSize;
+void main() {
+  vec4 mv = viewMatrix * vec4(position, 1.0);
+  gl_Position = aSize > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_PointSize = clamp(aSize * uPixels / max(-mv.z, 0.4), 6.0, uPixels * 0.3);
+}
+`;
+
+export const shardFragment = /* glsl */ `
+precision highp float;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  float r = length(q);
+  float a = atan(q.x, -q.y);
+  float ray = abs(fract(a / 6.2832 * 5.0) - 0.5) * 2.0;
+  float star = smoothstep(0.03, -0.03, r - mix(0.17, 0.44, pow(ray, 1.4)));
+  float halo = pow(max(0.0, 1.0 - r), 3.0);
+  gl_FragColor = vec4(vec3(1.0, 0.78, 0.42) * star * 1.7 + vec3(1.0, 0.5, 0.16) * halo * 0.7, 1.0);
 }
 `;

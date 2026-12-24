@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { type Ground, Sound } from "./audio";
+import { Celebration, type Pose, skirtCastle } from "./celebration";
 import { Controls } from "./controls";
 import { Guide } from "./guide";
-import { BALL, BRIDGE, bridgeHeight, CASTLE, confine, iceAt, SUMMIT, surfaceAt, terrainHeight, TREE, VIEWPOINTS, wetAt } from "./layout";
+import { BALL, BRIDGE, bridgeHeight, confine, iceAt, SUMMIT, surfaceAt, terrainHeight, TREE, VIEWPOINTS, wetAt } from "./layout";
 import { clamp, lerp, noiseTexture, smoothstep } from "./noise";
 import { Panorama } from "./panorama";
 import { Post } from "./post";
@@ -60,6 +61,8 @@ async function main(): Promise<void> {
     uMeteorTail: { value: new THREE.Vector3(0, 1, 0.1) },
     uMeteor: { value: 0 },
     uReveal: { value: 0 },
+    uWave: { value: new THREE.Vector2(0, 0) },
+    uGrand: { value: new THREE.Vector2(1, 0) },
   };
 
   const world: World = await buildWorld(shared, moon, touch, (done) => {
@@ -77,7 +80,9 @@ async function main(): Promise<void> {
   const sleigh = new Sleigh(shared);
   world.solid.add(sleigh.body);
   world.lights.add(sleigh.lamps, sleigh.trail);
-  const scene = new THREE.Scene().add(world.solid, world.lights, world.unmirrored, sky);
+  const sound = new Sound();
+  const ending = new Celebration(shared, sleigh, moon, calm, () => sound.boom());
+  const scene = new THREE.Scene().add(world.solid, world.lights, world.unmirrored, sky, ending.group);
   for (const group of [world.solid, world.lights, world.unmirrored]) group.updateMatrixWorld(true);
 
   const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 1500);
@@ -110,7 +115,6 @@ async function main(): Promise<void> {
   addEventListener("resize", resize);
 
   const controls = new Controls(canvas);
-  const sound = new Sound();
   const spot = VIEWPOINTS[clamp(Math.trunc(option("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
   const feet = new THREE.Vector3(spot.x, 0, spot.z);
   feet.y = surfaceAt(feet.x, feet.z, 99);
@@ -145,6 +149,37 @@ async function main(): Promise<void> {
     if (started && !e.ctrlKey && !e.metaKey && n >= 1 && n <= VIEWPOINTS.length) flyTo(n - 1);
     if (e.key === "Escape") openList(false);
   });
+  const shards = $("#shards");
+  shards.append(...VIEWPOINTS.map(() => $("#shard").cloneNode(true) as SVGElement));
+  $("#shard").remove();
+  /** All shards are found and the ending waits for the visitor to come to rest. */
+  let due = false;
+  let home = { feet: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  const celebrate = (at = 0) => {
+    due = false;
+    openList(false);
+    home = { feet: feet.clone(), yaw: controls.yaw, pitch: controls.pitch };
+    controls.enabled = false;
+    speed.set(0, 0);
+    document.body.classList.add("ending");
+    document.exitPointerLock();
+    ending.begin({ eye: camera.position.clone(), yaw: controls.yaw, pitch: controls.pitch, fov: camera.fov }, at);
+    void sound.playCarol(() => ending.time);
+  };
+  const returnToWalk = () => {
+    feet.copy(home.feet);
+    Object.assign(controls, { yaw: home.yaw, pitch: home.pitch, enabled: true });
+    fade = 0;
+    camera.fov = lens;
+    camera.updateProjectionMatrix();
+    guide.gather(feet);
+    sound.stopCarol();
+    document.body.classList.remove("ending");
+    document.body.classList.add("ended");
+  };
+  $("#skip").addEventListener("click", () => ending.leave());
+  $("#again").addEventListener("click", () => { if (started && !flight && !reveal && !ending.active) celebrate(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && ending.active) ending.leave(); });
   let stride = 0;
   let bob = 0;
 
@@ -186,7 +221,7 @@ async function main(): Promise<void> {
   let flight: { t: number; length: number; from: THREE.Vector3; yaw: number; pitch: number; heading: number; to: number } | undefined;
   const nearestTurn = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
   const flyTo = (to: number) => {
-    if (!started || flight) return;
+    if (!started || flight || ending.active) return;
     const distance = feet.distanceTo(spots[to]);
     const heading = distance < 4 ? controls.yaw : nearestTurn(controls.yaw, Math.atan2(feet.x - spots[to].x, feet.z - spots[to].z));
     reveal = undefined;
@@ -202,8 +237,7 @@ async function main(): Promise<void> {
     feet.lerpVectors(f.from, spots[f.to], e);
     feet.y += rise * Math.sin(e * Math.PI);
     // High flights sweep round the castle instead of through it, with a glance at its walls.
-    const beside = smoothstep(135, 25, Math.abs(feet.z - CASTLE.z)) * smoothstep(45, 68, feet.y);
-    feet.x -= 74 * beside;
+    const beside = skirtCastle(feet);
     const out = smoothstep(0, 0.35, f.t);
     const home = smoothstep(0.6, 1, f.t);
     const along = lerp(f.yaw, f.heading, out);
@@ -222,6 +256,9 @@ async function main(): Promise<void> {
     if (found.size > 0) sound.chime();
     found.add(v.name);
     placeButtons[index].classList.add("seen");
+    shards.children[found.size - 1].classList.add("on");
+    if (found.size === VIEWPOINTS.length - 2) sound.prepareCarol();
+    due = found.size === VIEWPOINTS.length;
     if (index === VIEWPOINTS.length - 1) openView();
   };
 
@@ -324,42 +361,54 @@ async function main(): Promise<void> {
     const dt = Math.min(real, 0.05);
     time += dt;
     fade = Math.min(1, fade + dt * 0.8);
-    if (flight) fly(dt);
+    let pose: Pose | undefined;
+    if (ending.active) {
+      pose = ending.update(Math.min(real, 0.25), tier.scenery);
+      if (pose) {
+        feet.set(pose.eye.x, pose.eye.y - EYE, pose.eye.z);
+        Object.assign(controls, { yaw: pose.yaw, pitch: pose.pitch });
+        camera.fov = pose.fov;
+        camera.updateProjectionMatrix();
+      } else returnToWalk();
+    } else if (flight) fly(dt);
+    else if (due && !reveal) celebrate();
     else if (started) {
       if (reveal) pan(dt);
       else move(dt);
     }
 
     const sway = started || calm ? 0 : 1;
-    camera.position.set(feet.x + Math.sin(time * 0.21) * 0.5 * sway, feet.y + EYE + (calm ? 0 : Math.sin(bob * 3.8) * 0.028), feet.z);
+    camera.position.set(feet.x + Math.sin(time * 0.21) * 0.5 * sway, feet.y + EYE + (calm || pose ? 0 : Math.sin(bob * 3.8) * 0.028), feet.z);
     camera.rotation.set(controls.pitch + Math.sin(time * 0.17) * 0.025 * sway, controls.yaw + Math.sin(time * 0.13) * 0.07 * sway, 0);
     camera.updateMatrixWorld();
     world.walkPeople(time, dt);
     meteor(dt);
-    sleigh.update(time, dt, camera.position);
+    sleigh.update(time, dt, camera.position, pose && ending.course());
+    guide.group.visible = !pose;
     guide.update(time, dt, feet, flight ? [] : spots.filter((_, i) => !found.has(VIEWPOINTS[i].name)));
     const high = smoothstep(26, 58, feet.y) * smoothstep(-300, -440, feet.z);
     shared.uReveal.value = high;
     shared.uFog.value = lerp(1 / 175, 1 / 520, high);
     const wide = lens + 11 * high * smoothstep(SUMMIT.r + 6, SUMMIT.r - 2, Math.hypot(feet.x - SUMMIT.x, feet.z - SUMMIT.z));
-    if (Math.abs(wide - camera.fov) > 0.01) {
+    if (!pose && Math.abs(wide - camera.fov) > 0.01) {
       camera.fov += (wide - camera.fov) * (1 - Math.exp(-dt * 0.7));
       camera.updateProjectionMatrix();
     }
     shared.uTime.value = time;
     shared.uAurora.value = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
+    if (pose) shared.uAurora.value = lerp(shared.uAurora.value * 0.5, 2.4, pose.aurora);
 
     if (frames++ % 20 === 0) {
-      world.prune(camera.position, tier);
+      world.prune(camera.position, pose?.skyward ? { ...tier, scenery: tier.scenery * 0.5, reach: tier.reach * 0.7 } : tier);
       sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
     }
     panorama?.refresh();
-    if (feet.z > -432 || feet.y > 20) drawMirror();
+    if (!pose?.skyward && (feet.z > -432 || feet.y > 20)) drawMirror();
     shared.uEye.value.copy(camera.position);
     shared.uPixels.value = (height / 2) * camera.projectionMatrix.elements[5];
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
-    post.render(time, fade, camera);
+    post.render(time, fade * (pose?.fade ?? 1), camera);
     quality.tick(real);
   };
   renderer.compile(scene, camera);
@@ -367,7 +416,7 @@ async function main(): Promise<void> {
 
   // Read by the on-page checks and handy in the console.
   Object.assign(window, {
-    dreamworld: () => ({ fps: Math.round(quality.fps), tier: quality.tier, x: feet.x, y: feet.y, z: feet.z, yaw: controls.yaw, pitch: controls.pitch, found: [...found] }),
+    dreamworld: () => ({ fps: Math.round(quality.fps), tier: quality.tier, x: feet.x, y: feet.y, z: feet.z, yaw: controls.yaw, pitch: controls.pitch, found: [...found], ending: ending.active ? ending.time : null }),
   });
 
   // Geometry leaves main memory once uploaded, so a lost graphics context needs a fresh start.
@@ -398,6 +447,8 @@ async function main(): Promise<void> {
     wake(6000);
     announce(VIEWPOINTS.indexOf(spot));
     startButton.blur();
+    const jump = option("ending");
+    if (jump !== undefined) celebrate(Math.max(0, jump));
   });
   document.addEventListener("pointerlockchange", () => {
     document.body.classList.toggle("paused", started && document.pointerLockElement === null);

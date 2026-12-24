@@ -62,6 +62,11 @@ export class Sound {
   private town?: Track;
   private summit?: Track;
   private closeness = 0;
+  /** Everything that plays while walking; it steps back for the carol. */
+  private bed!: GainNode;
+  private carolBytes?: Promise<ArrayBuffer>;
+  private carol?: { source: AudioBufferSourceNode; level: GainNode };
+  private carolTurn = 0;
 
   start(): void {
     if (this.ctx) return;
@@ -76,6 +81,8 @@ export class Sound {
     this.musicBus = new GainNode(ctx, { gain: this.music ? 1 : 0 });
     this.effectBus = new GainNode(ctx, { gain: this.effects ? 1 : 0 });
     this.musicBus.connect(master);
+    this.bed = new GainNode(ctx);
+    this.bed.connect(this.musicBus);
     this.effectBus.connect(master);
 
     const wind = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
@@ -87,7 +94,7 @@ export class Sound {
     wind.connect(tone).connect(level).connect(this.effectBus);
     wind.start();
 
-    this.town = new Track(ctx, this.musicBus, "music-box.mp3", (48 * 3 * 60) / 88);
+    this.town = new Track(ctx, this.bed, "music-box.mp3", (48 * 3 * 60) / 88);
     this.blend(this.closeness);
     setInterval(() => this.blend(this.closeness), 1000);
     document.addEventListener("visibilitychange", () => void (document.hidden ? ctx.suspend() : ctx.resume()));
@@ -131,6 +138,61 @@ export class Sound {
     [72, 76, 79, 84, 88].forEach((n, i) => this.pluck(n, this.ctx!.currentTime + i * 0.09, 0.05, this.effectBus));
   }
 
+  /** Fetches the carol ahead of time. */
+  prepareCarol(): void {
+    if (this.carolBytes) return;
+    this.carolBytes = fetch("carol.mp3").then((r) => {
+      if (!r.ok) throw new Error(`carol.mp3: ${r.status}`);
+      return r.arrayBuffer();
+    });
+    this.carolBytes.catch(() => { this.carolBytes = undefined; });
+  }
+
+  /** Crossfades from the walking music to the carol; `now` tells how far the ending has come. */
+  async playCarol(now: () => number): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.stopCarol();
+    const turn = this.carolTurn;
+    this.prepareCarol();
+    this.swell(false);
+    try {
+      const buffer = await ctx.decodeAudioData((await this.carolBytes!).slice(0));
+      if (turn !== this.carolTurn) return;
+      this.bed.gain.setTargetAtTime(0, ctx.currentTime, 0.5);
+      const source = new AudioBufferSourceNode(ctx, { buffer });
+      const level = new GainNode(ctx, { gain: 0 });
+      level.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
+      source.connect(level).connect(this.musicBus);
+      source.start(ctx.currentTime + 0.02, now() + 0.02);
+      this.carol = { source, level };
+    } catch (e) {
+      console.warn("music:", String(e));
+    }
+  }
+
+  stopCarol(): void {
+    this.carolTurn++;
+    if (!this.ctx) return;
+    this.bed.gain.setTargetAtTime(1, this.ctx.currentTime, 1.2);
+    this.carol?.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
+    this.carol?.source.stop(this.ctx.currentTime + 2.5);
+    this.carol = undefined;
+  }
+
+  /** Soft thud of a far firework. */
+  boom(): void {
+    if (!this.ctx || !this.effects) return;
+    const t = this.ctx.currentTime + 1.3;
+    const src = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, playbackRate: 0.5 });
+    const env = new GainNode(this.ctx, { gain: 0 });
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.1, t + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
+    src.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 190 })).connect(env).connect(this.effectBus);
+    src.start(t, Math.random(), 1);
+  }
+
   swell(on: boolean): void {
     if (this.ctx && this.music) this.musicBus.gain.setTargetAtTime(on ? 2 : 1, this.ctx.currentTime, 1.6);
   }
@@ -144,7 +206,7 @@ export class Sound {
     this.closeness = closeness;
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return;
-    if (closeness > 0) this.summit ??= new Track(ctx, this.musicBus, "choir.mp3", 6 * 7.4);
+    if (closeness > 0) this.summit ??= new Track(ctx, this.bed, "choir.mp3", 6 * 7.4);
     for (const [track, part] of [[this.town, 1 - closeness], [this.summit, closeness]] as const) {
       if (!track) continue;
       if (part > 0) track.keepPlaying();

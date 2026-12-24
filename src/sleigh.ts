@@ -73,6 +73,9 @@ function sled(b: Builder): void {
   b.bulb(v3(0, 1.6, 1.6), [1, 0.5, 0.16], 1.6, 0, 0.5, 0);
 }
 
+/** Where the team is told to fly: position, direction, the direction a moment later, and its size. */
+export interface Course { at: THREE.Vector3; ahead: THREE.Vector3; later: THREE.Vector3; scale: number }
+
 /** Santa's team circles the visitor in a figure of eight: low overhead, then far off across the moon. */
 export class Sleigh {
   readonly body: THREE.Mesh;
@@ -111,7 +114,12 @@ export class Sleigh {
     return out.set(this.centre.x + 105 * Math.sin(phase * 2) + 8 * far, this.centre.y + 21 + 53 * far, this.centre.z - 124 * far + 6);
   }
 
-  update(time: number, dt: number, eye: THREE.Vector3): void {
+  /** Place of the passenger, behind Santa. */
+  seat(): THREE.Vector3 {
+    return v3(0, 4.7, -12.6).applyMatrix4(this.placed);
+  }
+
+  update(time: number, dt: number, eye: THREE.Vector3, course?: Course): void {
     // Beside the hanging village the loop swings wide so the team never flies through it.
     const aside = 80 * smoothstep(-205, -235, eye.z) * smoothstep(-370, -340, eye.z);
     const goal = v3(eye.x + aside, eye.y, eye.z);
@@ -119,13 +127,14 @@ export class Sleigh {
     else this.centre.lerp(goal, 1 - Math.exp(-dt * 0.25));
     this.phase += (dt * Math.PI * 2) / LAP;
 
-    const p = this.at(this.phase, v3(0, 0, 0));
-    const ahead = this.at(this.phase + 0.02, v3(0, 0, 0)).sub(p).normalize();
-    const later = this.at(this.phase + 0.12, v3(0, 0, 0)).sub(p).normalize();
+    const p = course?.at ?? this.at(this.phase, v3(0, 0, 0));
+    const ahead = course?.ahead ?? this.at(this.phase + 0.02, v3(0, 0, 0)).sub(p).normalize();
+    const later = course?.later ?? this.at(this.phase + 0.12, v3(0, 0, 0)).sub(p).normalize();
+    const scale = course?.scale ?? SCALE;
     const side = v3(0, 1, 0).cross(ahead).normalize();
     const up = ahead.clone().cross(side).addScaledVector(side, later.dot(side) * 1.6).normalize();
     side.copy(up).cross(ahead).normalize();
-    this.placed.makeBasis(side.multiplyScalar(SCALE), up.multiplyScalar(SCALE), ahead.multiplyScalar(SCALE)).setPosition(p);
+    this.placed.makeBasis(side.multiplyScalar(scale), up.multiplyScalar(scale), ahead.clone().multiplyScalar(scale)).setPosition(p);
 
     const tail = v3(0, 0.9, -11.5).applyMatrix4(this.placed);
     if (this.started && this.tail.distanceTo(tail) < 20) this.dust.shed(time, dt, 130, this.tail, tail, 2.6);
