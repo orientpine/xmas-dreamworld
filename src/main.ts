@@ -147,11 +147,12 @@ async function main(): Promise<void> {
 
   /** The climax: from the moon, past the golden clouds, to every light of the way here. */
   const REVEAL = 13;
-  let reveal: { t: number; yaw: number; pitch: number } | undefined;
+  const GRACE = 2;
+  let reveal: { t: number; yaw: number; pitch: number; from: THREE.Vector3 } | undefined;
   const openView = () => {
-    controls.stirred = false;
     const turn = Math.PI * 2;
-    reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch };
+    reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch, from: feet.clone() };
+    speed.set(0, 0);
     sound.swell(true);
     beanie.swell(true);
     setTimeout(() => {
@@ -162,11 +163,14 @@ async function main(): Promise<void> {
   const pan = (dt: number) => {
     if (!reveal) return;
     reveal.t += dt;
-    if (controls.stirred || reveal.t >= REVEAL) {
+    // Someone who walks in is still holding a key; only what they do after a moment counts.
+    if (reveal.t < GRACE) controls.stir = 0;
+    if (controls.stir > 0.35 || reveal.t >= REVEAL) {
       reveal = undefined;
       return;
     }
     const t = smoothstep(0, 1, reveal.t / REVEAL);
+    feet.lerpVectors(reveal.from, spots[spots.length - 1], smoothstep(0, 0.4, reveal.t / REVEAL));
     controls.yaw = lerp(reveal.yaw, -2.95, t);
     controls.pitch = lerp(reveal.pitch, -0.24, t) + 0.16 * Math.sin(t * Math.PI);
   };
@@ -253,7 +257,9 @@ async function main(): Promise<void> {
       sound.footstep(ground, input.run);
     }
     VIEWPOINTS.forEach((v, i) => {
-      if (Math.hypot(feet.x - v.x, feet.z - v.z) < FIND && Math.abs(feet.y - spots[i].y) < 3) announce(i);
+      const last = i === VIEWPOINTS.length - 1;
+      const reached = last ? Math.hypot(feet.x - SUMMIT.x, feet.z - SUMMIT.z) < 5 : Math.hypot(feet.x - v.x, feet.z - v.z) < FIND;
+      if (reached && Math.abs(feet.y - spots[i].y) < 3) announce(i);
     });
   };
 
@@ -313,8 +319,8 @@ async function main(): Promise<void> {
     fade = Math.min(1, fade + dt * 0.8);
     if (flight) fly(dt);
     else if (started) {
-      pan(dt);
-      move(dt);
+      if (reveal) pan(dt);
+      else move(dt);
     }
     if (caption > 0 && (caption -= dt) <= 0) place.classList.remove("on");
 

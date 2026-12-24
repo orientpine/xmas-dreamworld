@@ -404,6 +404,9 @@ float mound(vec2 p, vec2 c, vec2 r) {
  * Cloud density on an unrolled sky: p is (azimuth, elevation) in turns, azimuth 0.25 is east.
  * A few large clouds are placed by hand and the rest of the sky stays open to the stars.
  */
+// Fixed level: automatic mip selection draws a line where the sky angle wraps.
+vec4 skyNoise(vec2 p) { return textureLod(uNoise, p, 0.0); }
+
 float cloud(vec2 p) {
   float w = uTime * 0.00016;
   vec2 q = p - vec2(uTime * 0.00010, 0.0);
@@ -549,7 +552,7 @@ varying vec2 vAt;
 void main() {
   vAt = position.xy * 2.0;
   float s = sin(uTilt), c = cos(uTilt);
-  vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * 1.3;
+  vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * 1.05;
   vec4 mv = viewMatrix * vec4(uAt, 1.0);
   mv.xy += q;
   gl_Position = projectionMatrix * mv;
@@ -576,8 +579,8 @@ void main() {
   float legs = smoothstep(0.018, 0.006, abs(abs(vAt.x) - 0.028)) * smoothstep(-0.17, -0.19, vAt.y) * smoothstep(-0.36, -0.33, vAt.y);
   float d = length(vAt);
   float edge = smoothstep(1.0, 0.7, d);
-  vec3 c = vec3(0.35, 0.95, 0.90) * wings * 0.75;
-  c += vec3(1.6, 1.25, 0.75) * (head + dress + legs * 0.8);
+  vec3 c = vec3(0.35, 0.95, 0.90) * wings * 0.60;
+  c += vec3(1.0, 0.70, 0.34) * (head + dress + legs * 0.8);
   c += vec3(1.0, 0.72, 0.30) * exp(-d * 6.5) * 0.45 * edge * (0.85 + 0.15 * sin(uTime * 5.0));
   gl_FragColor = vec4(c, 1.0);
 }

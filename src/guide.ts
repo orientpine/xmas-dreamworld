@@ -6,7 +6,7 @@ import { fairyFragment, fairyVertex } from "./shaders";
 import { Trail } from "./trail";
 import { additive } from "./world";
 
-const LEAD = 6.5;
+const LEAD = 7.5;
 const STEP = 1.5;
 
 /** The way from the first street lamp to the summit, sampled every STEP metres. */

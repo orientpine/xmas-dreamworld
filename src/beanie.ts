@@ -25,7 +25,6 @@ declare global {
 export class Beanie {
   private player?: Player;
   private ready = false;
-  private playing = false;
   private wanted = false;
   private failed = false;
 
@@ -67,10 +66,6 @@ export class Beanie {
             this.ready = true;
             this.player!.setVolume(VOLUME);
             if (this.wanted) this.player!.playVideo();
-          },
-          onStateChange: (e: { data: number }) => {
-            this.playing = e.data === 1;
-            this.card.classList.toggle("waiting", !this.playing);
           },
           onError: (e: { data: number }) => this.fail(`player error ${e.data}`),
         },

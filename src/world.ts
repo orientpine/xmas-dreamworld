@@ -21,6 +21,18 @@ export interface World {
 
 const breathe = () => new Promise<void>((done) => setTimeout(done));
 
+/** Drops the CPU copies once the GPU holds them; phones have little memory to spare. Bounds must exist first. */
+function releaseAfterUpload(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
+    const g: THREE.BufferGeometry = o.geometry;
+    g.computeBoundingSphere();
+    for (const a of Object.values(g.attributes)) {
+      if (a instanceof THREE.BufferAttribute) a.onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0); });
+    }
+  });
+}
+
 const attr = (data: ArrayLike<number>, size: number) =>
   new THREE.BufferAttribute(data instanceof Float32Array ? data : new Float32Array(data), size);
 
@@ -212,7 +224,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
   const unmirrored = new THREE.Group();
   const houses = material(glsl.worldVertex, glsl.worldFragment, shared, { side: THREE.DoubleSide });
   const bulbs = material(glsl.bulbVertex, glsl.bulbFragment, shared, additive);
-  for (const b of builders) {
+  for (let b = builders.shift(); b; b = builders.shift()) {
     await report("불빛을 눈 위에 번지게 하는 중");
     if (b.idx.length > 0) solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
     lights.add(new THREE.Points(bulbGeometry(b), bulbs));
@@ -244,6 +256,7 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
 
   const crowd = people(shared);
   solid.add(crowd.mesh);
+  for (const group of [solid, lights, unmirrored]) releaseAfterUpload(group);
   progress(1, "");
   return { solid, lights, unmirrored, solids, walkPeople: crowd.walk };
 }

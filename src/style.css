@@ -100,16 +100,10 @@ kbd {
 #song {
   position: fixed;
   right: var(--edge-x);
-  bottom: max(20px, env(safe-area-inset-bottom));
-  width: 200px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--night);
+  top: calc(max(16px, env(safe-area-inset-top)) + 54px);
+  border: 1px solid rgb(233 239 255 / .3);
   z-index: 2;
 }
-#song p { padding: 6px 12px; font-size: 13px; }
-#song span { display: none; color: var(--bulb); }
-#song.waiting span { display: block; }
 #song iframe { display: block; border: 0; }
 
 #hud { pointer-events: none; }
@@ -169,6 +163,10 @@ kbd {
   #stick.active i { background: rgb(255 171 82 / .8); }
 }
 
+/* The player must never be covered, so on narrow screens the list opens below it. */
+@media (max-width: 480px) {
+  body:has(#song:not([hidden])) #list { margin-top: 218px; max-height: calc(100dvh - 300px); }
+}
 @media (max-height: 520px) {
   #intro { gap: 10px; padding-block: 20px; }
   #place { bottom: 60px; }
