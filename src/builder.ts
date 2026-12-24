@@ -6,17 +6,29 @@ type Transform = (v: THREE.Vector3) => void;
 
 /** Surface kinds understood by the world shader. */
 export const MAT = {
-  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9, far: 10,
+  plaster: 0, snow: 1, wood: 2, window: 3, ice: 4, chrome: 5, stone: 6, foliage: 7, glow: 8, candy: 9, far: 10, fir: 11,
 } as const;
 
-/** How a bulb moves: twinkle, chasing wave, circling the glass ball or the light tree, rising lantern; `far` kinds ignore fog. */
-export const BULB = { twinkle: 0, chase: 1, ball: 2, tree: 3, lantern: 4, far: 5, farChase: 6 } as const;
+/** How a bulb moves: twinkle, chasing wave, circling the glass ball or the light tree, rising lantern, chimney smoke; `far` kinds ignore fog. */
+export const BULB = { twinkle: 0, chase: 1, ball: 2, tree: 3, lantern: 4, far: 5, farChase: 6, smoke: 7 } as const;
 
 export const WARM: RGB[] = [[1, 0.22, 0.025], [1, 0.27, 0.035], [1, 0.17, 0.015], [1, 0.36, 0.08]];
 export const PARTY: RGB[] = [[1, 0.08, 0.4], [0.1, 0.28, 1], [1, 0.3, 0.05], [0.48, 0.1, 1], [0.06, 0.85, 0.3], [1, 0.1, 0.28]];
 export const ICY: RGB[] = [[0.35, 0.75, 1], [0.6, 0.85, 1], [0.3, 0.55, 1]];
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Vertex pairs along the line where a closed round surface meets itself. */
+function seam(g: THREE.BufferGeometry): [number, number][] {
+  const rows = (count: number, stride: number) => Array.from({ length: count }, (_, j): [number, number] => [j * stride, (j + 1) * stride - 1]);
+  if (g instanceof THREE.SphereGeometry) return rows(g.parameters.heightSegments + 1, g.parameters.widthSegments + 1);
+  if (g instanceof THREE.CylinderGeometry) return rows(g.parameters.heightSegments + 1, g.parameters.radialSegments + 1);
+  if (g instanceof THREE.LatheGeometry) {
+    const { points, segments } = g.parameters;
+    return points.map((_, j) => [j, segments * points.length + j]);
+  }
+  return g.userData.stride ? rows(g.getAttribute("position").count / g.userData.stride, g.userData.stride) : [];
+}
 
 /** Collects one zone of the world into a single mesh and a single point cloud. */
 export class Builder {
@@ -80,6 +92,13 @@ export class Builder {
     }
     g.computeVertexNormals();
     const n = g.getAttribute("normal") as THREE.BufferAttribute;
+    const w = v3(0, 0, 0);
+    for (const [i, j] of seam(g)) {
+      if (v.fromBufferAttribute(p, i).distanceToSquared(w.fromBufferAttribute(p, j)) > 1e-6) continue;
+      v.fromBufferAttribute(n, i).add(w.fromBufferAttribute(n, j)).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+      n.setXYZ(j, v.x, v.y, v.z);
+    }
     const base = this.pos.length / 3;
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
@@ -114,17 +133,21 @@ export class Builder {
         uv.push(i / nu, j / nv);
       }
     }
+    const same = (p: number, q: number) => Math.abs(pos[p * 3] - pos[q * 3]) + Math.abs(pos[p * 3 + 1] - pos[q * 3 + 1]) + Math.abs(pos[p * 3 + 2] - pos[q * 3 + 2]) < 1e-6;
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
         const a = j * (nu + 1) + i;
         const c = a + nu + 1;
-        idx.push(a, a + 1, c, a + 1, c + 1, c);
+        // Rows that shrink to a point leave one triangle per step, not two.
+        if (!same(a, a + 1)) idx.push(a, a + 1, c);
+        if (!same(c, c + 1)) idx.push(a + 1, c + 1, c);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
+    g.userData.stride = nu + 1;
     this.mesh(g, color, mat, emissive);
   }
 
@@ -200,6 +223,8 @@ export class Builder {
       if (drops && i % 4 === 2) {
         const n = 2 + Math.floor(this.rnd() * 3);
         for (let k = 1; k <= n; k++) this.bulb(p.clone().add(v3(0, -0.2 * k, 0)), this.pick(colors), size * 0.55);
+        const end = p.clone().add(v3(0, -0.2 * n - 0.24, 0));
+        this.mesh(new THREE.OctahedronGeometry(0.1).scale(0.7, 1.5, 0.7).translate(end.x, end.y, end.z), [0.5, 0.68, 1], MAT.glow);
       }
     }
   }

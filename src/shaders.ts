@@ -168,7 +168,20 @@ void main() {
     float room = 0.45 + 0.75 * exp(-6.0 * dot(vUv - vec2(0.3 + 0.4 * vCol.r, 0.45), vUv - vec2(0.3 + 0.4 * vCol.r, 0.45)));
     vec3 tone = mix(vec3(1.0, 0.20, 0.025), vec3(1.0, 0.34, 0.07), vCol.g);
     emit += tone * vMat.y * bars * room * mix(0.35, 1.0, curtain) * 0.50;
-    alb = vec3(0.02);
+    // A small tree or a pair of candles on the sill, and frost creeping in from the pane corners.
+    vec2 w = vUv - vec2(0.5, 0.04);
+    if (vCol.b < 0.4) {
+      float tree = smoothstep(0.02, -0.02, abs(w.x) - 0.24 * (1.0 - fract(w.y * 4.5) * 0.35) * (1.0 - w.y / 0.62)) * smoothstep(0.0, 0.02, w.y) * smoothstep(0.64, 0.60, w.y);
+      float lamp = smoothstep(0.80, 0.92, texture2D(uNoise, vUv * vec2(1.1, 1.7) + vCol.r).b);
+      emit *= 1.0 - 0.72 * tree;
+      emit += vec3(1.0, 0.45, 0.15) * tree * lamp * bars * 1.2;
+    } else {
+      vec2 c = vec2(abs(w.x) - 0.2, (w.y - 0.26) * 0.8);
+      emit += vec3(1.0, 0.62, 0.25) * bars * (exp(-420.0 * dot(c, c)) * 1.5 + exp(-26.0 * dot(c, c)) * 0.22);
+    }
+    float frost = smoothstep(0.52, 0.80, g.x + g.y + 0.25 * (texture2D(uNoise, q * 0.9).r - 0.5) - 0.18 * vUv.y) * bars;
+    emit = mix(emit, vec3(0.30, 0.34, 0.46), frost * 0.55);
+    alb = mix(vec3(0.17, 0.085, 0.05), vec3(0.02), bars);
   } else if (mat == 4.0) {
     N = bump(N, q, 0.35, 3.0);
     float vein = texture2D(uNoise, q * 0.22).r;
@@ -185,6 +198,13 @@ void main() {
     alb *= 0.25;
   } else if (mat == 7.0) {
     alb *= 0.5 + texture2D(uNoise, q * 1.7).g;
+  } else if (mat == 11.0) {
+    // Fir bough: snow lies on top and frays into needles towards the rim (v = 0); the underside stays dark.
+    float clump = texture2D(uNoise, q * 0.42).r * 0.6 + texture2D(uNoise, q * 1.9).g * 0.4;
+    float frost = gl_FrontFacing ? smoothstep(0.10, 0.44, vUv.y + (clump - 0.5) * 0.75) : 0.0;
+    alb = mix(vCol * (0.5 + 1.3 * clump), vec3(0.50, 0.62, 0.92), frost * 0.9);
+    moonWrap = 0.25 * frost;
+    rim = 0.10 + 0.12 * frost;
   } else if (mat == 8.0) {
     emit += vCol * 2.1;
   } else if (mat == 9.0) {
@@ -351,6 +371,7 @@ attribute vec3 aCol;
 attribute vec3 aInfo;
 attribute vec2 aBob;
 varying vec3 vCol;
+varying float vSoft;
 
 vec3 spin(vec3 p, vec3 c, float a) {
   vec2 d = p.xz - c.xz;
@@ -369,7 +390,12 @@ void main() {
     p = spin(p, uBall, uTime * (0.05 + 0.08 * phase));
     p.y += sin(uTime * 0.4 + phase * 30.0) * 0.8;
   }
-  if (kind > 5.5) pulse = 0.55 + 1.0 * pow(0.5 + 0.5 * sin(phase * 40.0 - uTime * 1.2), 2.0);
+  if (kind > 6.5) {
+    float life = fract(phase + uTime * 0.045);
+    p += vec3(sin(uTime * 0.3 + p.x) * 0.5 + 1.6 * life, 7.0 * life, 0.4 * life);
+    size *= 0.35 + 1.5 * life;
+    pulse = smoothstep(0.0, 0.15, life) * (1.0 - life) * (1.0 - life);
+  } else if (kind > 5.5) pulse = 0.55 + 1.0 * pow(0.5 + 0.5 * sin(phase * 40.0 - uTime * 1.2), 2.0);
   if (kind > 3.5 && kind < 4.5) {
     p.y = mod(p.y + uTime * (0.7 + phase * 0.6), 170.0);
     p.x += sin(uTime * 0.13 + phase * 50.0) * 5.0;
@@ -396,6 +422,7 @@ void main() {
   if (kind > 3.5) haze = max(haze, 0.62);
   float clip = uMirror > 0.5 && p.y < 0.0 ? 0.0 : 1.0;
   // From the summit the far town may shine brighter than its size allows.
+  vSoft = step(6.5, kind);
   vCol = aCol * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
 }
 `;
@@ -403,6 +430,7 @@ void main() {
 export const bulbFragment = /* glsl */ `
 precision highp float;
 varying vec3 vCol;
+varying float vSoft;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0) discard;
@@ -410,7 +438,7 @@ void main() {
   float core = smoothstep(0.34, 0.12, d);
   float halo = fade * fade * exp(-d * 3.6);
   vec3 c = vCol * vec3(1.0, 0.80, 0.55) * halo * 0.80 + (vCol * 1.8 + vec3(0.30, 0.20, 0.06) * dot(vCol, vec3(0.5))) * core;
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(mix(c, vCol * fade * fade, vSoft), 1.0);
 }
 `;
 
