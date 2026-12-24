@@ -1,0 +1,110 @@
+import { clamp } from "./noise";
+
+const STICK = 52;
+
+/** Keyboard + pointer lock on desktop; left stick + right drag on touch screens. */
+export class Controls {
+  yaw = 0;
+  pitch = 0;
+  enabled = false;
+  private readonly keys = new Set<string>();
+  private readonly stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
+  private readonly look = { id: -1, x: 0, y: 0 };
+  private readonly base = document.querySelector<HTMLElement>("#stick")!;
+  private readonly knob = document.querySelector<HTMLElement>("#stick i")!;
+
+  constructor(private readonly surface: HTMLElement) {
+    addEventListener("keydown", (e) => {
+      if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
+      this.keys.add(e.code);
+      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+    });
+    addEventListener("keyup", (e) => this.keys.delete(e.code));
+    addEventListener("blur", () => this.release());
+    surface.addEventListener("pointerdown", (e) => this.down(e));
+    surface.addEventListener("pointermove", (e) => this.move(e));
+    for (const type of ["pointerup", "pointercancel"] as const) surface.addEventListener(type, (e) => this.up(e));
+    surface.addEventListener("contextmenu", (e) => e.preventDefault());
+    document.addEventListener("mousemove", (e) => {
+      if (document.pointerLockElement === surface) this.turn(e.movementX, e.movementY, 0.0021);
+    });
+  }
+
+  lock(): void {
+    // Browsers refuse a lock right after Escape; dragging still turns the view then.
+    Promise.resolve(this.surface.requestPointerLock()).catch((e: Error) => console.info("pointer lock:", e.message));
+  }
+
+  /** Walking input in the player's frame: x right, y forward, length up to 1. */
+  walk(): { x: number; y: number; run: boolean } {
+    const on = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
+    let x = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft");
+    let y = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown");
+    let run = on("ShiftLeft", "ShiftRight") === 1;
+    if (this.stick.id !== -1) {
+      x = this.stick.x;
+      y = -this.stick.y;
+      run = Math.hypot(x, y) > 0.96;
+    }
+    const n = Math.max(1, Math.hypot(x, y));
+    return { x: x / n, y: y / n, run };
+  }
+
+  private turn(dx: number, dy: number, rate: number): void {
+    this.yaw -= clamp(dx, -160, 160) * rate;
+    this.pitch = clamp(this.pitch - clamp(dy, -160, 160) * rate, -1.35, 1.45);
+  }
+
+  private down(e: PointerEvent): void {
+    if (!this.enabled) return;
+    if (e.pointerType === "mouse") {
+      if (document.pointerLockElement === this.surface) return;
+      this.lock();
+    } else if (e.clientX < innerWidth * 0.45 && this.stick.id === -1) {
+      Object.assign(this.stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });
+      this.surface.setPointerCapture(e.pointerId);
+      this.drawStick(true);
+      return;
+    }
+    if (this.look.id !== -1) return;
+    Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    this.surface.setPointerCapture(e.pointerId);
+  }
+
+  private move(e: PointerEvent): void {
+    if (e.pointerId === this.stick.id) {
+      const dx = (e.clientX - this.stick.x0) / STICK;
+      const dy = (e.clientY - this.stick.y0) / STICK;
+      const n = Math.max(1, Math.hypot(dx, dy));
+      this.stick.x = dx / n;
+      this.stick.y = dy / n;
+      this.drawStick(true);
+    } else if (e.pointerId === this.look.id && document.pointerLockElement !== this.surface) {
+      this.turn(e.clientX - this.look.x, e.clientY - this.look.y, e.pointerType === "mouse" ? 0.0035 : 0.0056);
+      this.look.x = e.clientX;
+      this.look.y = e.clientY;
+    }
+  }
+
+  private up(e: PointerEvent): void {
+    if (e.pointerId === this.stick.id) {
+      this.stick.id = -1;
+      this.drawStick(false);
+    }
+    if (e.pointerId === this.look.id) this.look.id = -1;
+  }
+
+  private release(): void {
+    this.keys.clear();
+    this.stick.id = -1;
+    this.look.id = -1;
+    this.drawStick(false);
+  }
+
+  private drawStick(active: boolean): void {
+    this.base.classList.toggle("active", active);
+    this.base.style.left = active ? `${this.stick.x0}px` : "";
+    this.base.style.top = active ? `${this.stick.y0}px` : "";
+    this.knob.style.transform = active ? `translate(${this.stick.x * STICK}px, ${this.stick.y * STICK}px)` : "";
+  }
+}

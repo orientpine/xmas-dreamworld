@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>꿈속의 크리스마스 거리</title>
+<meta name="description" content="전구가 감긴 휘어진 집들 사이를 걸어 거꾸로 매달린 마을까지. 브라우저에서 바로 걷는 크리스마스 밤 산책.">
+<meta name="theme-color" content="#040817">
+<meta property="og:title" content="꿈속의 크리스마스 거리">
+<meta property="og:description" content="브라우저에서 바로 걷는 크리스마스 밤 산책">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://orientpine.github.io/xmas-dreamworld/">
+<meta property="og:image" content="https://orientpine.github.io/xmas-dreamworld/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060b22'/%3E%3Ccircle cx='16' cy='18' r='8' fill='%23ff8a2b'/%3E%3Crect x='13' y='6' width='6' height='5' rx='1' fill='%23ffd08a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="크리스마스 밤 풍경"></canvas>
+
+<div id="hud" hidden>
+  <p id="place" role="status"><strong></strong><span></span></p>
+  <p id="found"></p>
+  <p id="hint">화면을 누르면 다시 걸을 수 있어요</p>
+  <div id="stick" aria-hidden="true"><i></i></div>
+</div>
+
+<div id="sound">
+  <button id="music" type="button" aria-pressed="true">음악</button>
+  <button id="steps" type="button" aria-pressed="true">발소리</button>
+</div>
+
+<main id="intro">
+  <h1>꿈속의<br>크리스마스 거리</h1>
+  <p class="lead">불 켜진 골목을 따라 끝까지 걸어가 보세요.</p>
+  <dl class="desktop">
+    <div><dt>걷기</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키</dd></div>
+    <div><dt>둘러보기</dt><dd>마우스</dd></div>
+    <div><dt>달리기</dt><dd><kbd>Shift</kbd></dd></div>
+    <div><dt>멈추기</dt><dd><kbd>Esc</kbd></dd></div>
+  </dl>
+  <dl class="touch">
+    <div><dt>걷기</dt><dd>화면 왼쪽을 누르고 밀기</dd></div>
+    <div><dt>둘러보기</dt><dd>화면 오른쪽을 끌기</dd></div>
+    <div><dt>달리기</dt><dd>왼쪽을 끝까지 밀기</dd></div>
+  </dl>
+  <button id="start" type="button" disabled><span>거리를 준비하는 중</span></button>
+</main>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
