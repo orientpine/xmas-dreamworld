@@ -60,8 +60,8 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
   });
   shades.push({ x: 0, z: 30, r: 9, h: 20 });
 
-  lightWriting(b, "Merry", roadX(-38) - 2.6, 18.4, -38, 1.45);
-  lightWriting(b, "Christmas", roadX(-38) - 1.7, 14.7, -38, 1.45);
+  lightWriting(b, "Merry", roadX(-38) - 0.6, 18.3, -38, 1.4);
+  lightWriting(b, "Christmas", roadX(-38) + 0.7, 14.8, -38, 1.4);
 
   const posts: number[] = [];
   for (let z = -2; z > -116; z -= 9.5) posts.push(z);
@@ -98,28 +98,13 @@ function street(b: Builder, solids: Circle[], shades: Shade[]): void {
   }
 }
 
-/** Dim cottages scattered on the slopes give the distance its depth. */
+/** Strings of lamps along the winding lanes between the hamlets. */
 function hillside(b: Builder): void {
-  for (let i = 0; i < 74; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const lakeside = i >= 46;
-    const x = side * ((lakeside ? 72 : 32) + b.rnd() * (lakeside ? 28 : 48));
-    const z = lakeside ? -190 - b.rnd() * 190 : 20 - b.rnd() * 205;
-    const y = terrainHeight(x, z);
-    b.within(place(x, y - 0.3, z, (-side * Math.PI) / 2 + (b.rnd() - 0.5), 1 + b.rnd() * 0.6), () => cottage(b, { w: 5, d: 6, h: 3.2, density: 1.6 }));
-  }
-  // Strings of lights wander over the slopes; they are what the summit looks down on.
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 5200; i++) {
     const x = (i % 2 === 0 ? -1 : 1) * (28 + b.rnd() * 74);
-    const z = 20 - b.rnd() * 430;
-    if (iceAt(x, z) > 0 || Math.hypot(x, z - BALL.z) < BALL.r + 2 || Math.abs(noise2(x * 0.05, z * 0.05) - 0.5) > 0.055) continue;
-    b.bulb(v3(x, terrainHeight(x, z) + 1.2, z), b.pick(b.rnd() < 0.25 ? PARTY : WARM), 0.34 + b.rnd() * 0.3, BULB.far, b.rnd(), 0);
-  }
-  for (let i = 0; i < 90; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (25 + b.rnd() * 55);
-    const z = 25 - b.rnd() * 240;
-    pine(b, x, terrainHeight(x, z) - 0.2, z, 4 + b.rnd() * 6, i % 3 === 0 ? 55 : 0, i % 2 === 0 ? PARTY : WARM);
+    const z = 20 - b.rnd() * 490;
+    if (iceAt(x, z) > 0 || fieldAt(x, z) > 0.02 || Math.hypot(x, z - BALL.z) < BALL.r + 2 || Math.abs(noise2(x * 0.05, z * 0.05) - 0.5) > 0.045) continue;
+    b.bulb(v3(x, terrainHeight(x, z) + 1.3, z), b.pick(b.rnd() < 0.2 ? PARTY : WARM), 0.32 + b.rnd() * 0.28, BULB.far, b.rnd(), 0.5);
   }
 }
 
@@ -462,6 +447,27 @@ function snowfield(b: Builder, solids: Circle[]): void {
       if (k < 16) for (let q = 1; q < 9; q++) b.rod(v3(x + q * 0.29, y + 0.2, z - q * 0.036), v3(x + q * 0.29, y + 5, z - q * 0.036), 0.022, iron, MAT.wood, 3);
     });
     if (k < 24) solids.push({ x, z, r: 0.4 }, { x: x + 1.3, z: z - 0.16, r: 0.6 });
+  }
+  // A lantern-lit trail leads the eye from the last hill towards the far church.
+  for (let k = 0; k < 17; k++) {
+    const x = 21.5 + k * 3.4 + k * k * 0.12;
+    const middle = -443.5 + Math.sin(k * 0.5) * 2.4 - k * 0.35;
+    for (const s of [-1, 1]) {
+      const z = middle + s * 1.7;
+      const y = terrainHeight(x, z);
+      b.rod(v3(x, y - 0.2, z), v3(x, y + 0.95, z), 0.035, iron, MAT.wood);
+      b.box(0.24, 0.32, 0.24, x, y + 0.95, z, [1, 0.42, 0.1], MAT.glow, 2);
+      b.box(0.34, 0.1, 0.34, x, y + 1.27, z, [0.62, 0.72, 0.95], MAT.snow, 2);
+      b.bulb(v3(x, y + 1.1, z), WARM[1], 0.7, BULB.twinkle, b.rnd(), 2.4);
+    }
+  }
+  const tree = { x: 33, z: -436.6 };
+  pine(b, tree.x, terrainHeight(tree.x, tree.z) - 0.1, tree.z, 6.2, 190, PARTY);
+  solids.push({ ...tree, r: 1.5 });
+  for (const [x, z, s, yaw] of [[31.2, -438.1, 0.8, 0.4], [32.2, -438.9, 0.55, 1.1], [30.8, -437, 0.5, 2]]) gift(b, x, terrainHeight(x, z) - 0.05, z, s, yaw);
+  for (const [x, z, s] of [[29.2, -439.3, 1], [28.6, -438, 0.7]]) {
+    snowman(b, x, terrainHeight(x, z) - 0.06, z, s, -1.35);
+    solids.push({ x, z, r: 0.65 * s });
   }
   let last: THREE.Vector3 | undefined;
   for (let k = 0; k < 9; k++) {

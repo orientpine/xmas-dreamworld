@@ -74,7 +74,8 @@ export function terrainHeight(x: number, z: number): number {
   const open2 = fieldAt(x, z);
   const hills =
     (1 - open2) *
-    smoothstep(hillStart, hillStart + 52, Math.abs(x)) * (13 + noise2(x * 0.035, z * 0.035) * 24);
+    smoothstep(hillStart, hillStart + 52, Math.abs(x)) *
+    (10 + noise2(x * 0.035, z * 0.035) * 23 + noise2(x * 0.09 + 7, z * 0.09) * 7 + noise2(x * 0.24, z * 0.24 + 4) * 2.2 + noise2(x * 0.6, z * 0.6) * 0.5);
   const behind = smoothstep(34, 70, z) * (10 + noise2(x * 0.05, z * 0.05) * 16);
   const plain = smoothstep(14, 70, x);
   const finale = 14 * smoothstep(lerp(-424, -345, plain), lerp(-450, -400, plain), z);

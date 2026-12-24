@@ -2,25 +2,52 @@ export type Ground = "snow" | "stone" | "ice";
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-/** Original lullaby: four-bar loop of chords with a music-box line picked from each chord. */
-const CHORDS = [[45, 52, 60, 64, 71], [41, 48, 57, 64, 67], [48, 55, 60, 64, 74], [43, 50, 59, 62, 69]];
-const PATTERN = [0, -1, 2, 3, -1, 4, -1, 3, 2, -1, 4, -1];
-const STEP = 0.36;
+/** Music file; `pass` seconds after one round starts the next begins, under the last echoes. */
+class Track {
+  readonly level: GainNode;
+  private readonly bytes: Promise<ArrayBuffer>;
+  private next = 0;
+  private buffer?: AudioBuffer;
+  private loading = false;
 
-/** Footsteps, wind and a stand-in lullaby, all synthesised; no sound files are loaded. */
+  constructor(private readonly ctx: AudioContext, out: AudioNode, file: string, private readonly pass: number) {
+    this.level = new GainNode(ctx, { gain: 0 });
+    this.level.connect(out);
+    this.bytes = fetch(file).then((r) => r.arrayBuffer());
+  }
+
+  /** Call about once a second while the track may be heard. */
+  keepPlaying(): void {
+    if (!this.buffer) {
+      if (this.loading) return;
+      this.loading = true;
+      this.bytes.then((b) => this.ctx.decodeAudioData(b)).then((b) => { this.buffer = b; this.keepPlaying(); });
+      return;
+    }
+    if (this.next > this.ctx.currentTime + 3) return;
+    this.next = Math.max(this.next, this.ctx.currentTime + 0.05);
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.buffer });
+    source.connect(this.level);
+    source.start(this.next);
+    this.next += this.pass;
+  }
+}
+
+/** Music box in the town, a choir at the summit; footsteps, wind and chimes are synthesised. */
 export class Sound {
-  private music = false;
+  private music = true;
   private effects = true;
   private ctx?: AudioContext;
   private musicBus!: GainNode;
   private effectBus!: GainNode;
   private noise!: AudioBuffer;
-  private step = 0;
-  private next = 0;
+  private town?: Track;
+  private summit?: Track;
+  private closeness = 0;
 
   start(): void {
     if (this.ctx) return;
-    const ctx = (this.ctx = new AudioContext());
+    const ctx = (this.ctx = new AudioContext({ sampleRate: 32_000 }));
     const master = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4 });
     master.connect(ctx.destination);
 
@@ -28,17 +55,9 @@ export class Sound {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    const impulse = ctx.createBuffer(2, ctx.sampleRate * 3.2, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = impulse.getChannelData(c);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3.2;
-    }
-    const hall = new ConvolverNode(ctx, { buffer: impulse });
-    const wet = new GainNode(ctx, { gain: 0.55 });
     this.musicBus = new GainNode(ctx, { gain: this.music ? 1 : 0 });
     this.effectBus = new GainNode(ctx, { gain: this.effects ? 1 : 0 });
     this.musicBus.connect(master);
-    this.musicBus.connect(hall).connect(wet).connect(master);
     this.effectBus.connect(master);
 
     const wind = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
@@ -50,8 +69,9 @@ export class Sound {
     wind.connect(tone).connect(level).connect(this.effectBus);
     wind.start();
 
-    this.next = ctx.currentTime + 0.4;
-    setInterval(() => this.schedule(), 200);
+    this.town = new Track(ctx, this.musicBus, "music-box.mp3", (48 * 3 * 60) / 88);
+    this.blend(this.closeness);
+    setInterval(() => this.blend(this.closeness), 1000);
     document.addEventListener("visibilitychange", () => void (document.hidden ? ctx.suspend() : ctx.resume()));
   }
 
@@ -101,23 +121,20 @@ export class Sound {
     if (this.ctx && bus) bus.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.25);
   }
 
-  private schedule(): void {
-    const ctx = this.ctx!;
-    if (ctx.state !== "running") return;
-    if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
-    while (this.next < ctx.currentTime + 0.7) {
-      const bar = Math.floor(this.step / PATTERN.length);
-      const beat = this.step % PATTERN.length;
-      const chord = CHORDS[bar % CHORDS.length];
-      if (beat === 0) for (const n of chord.slice(0, 4)) this.pad(n, this.next, STEP * PATTERN.length);
-      const pick = PATTERN[(beat + (bar % 8 > 3 ? 5 : 0)) % PATTERN.length];
-      if (pick >= 0 && Math.random() < 0.86) this.pluck(chord[pick] + 12, this.next + Math.random() * 0.012, 0.055);
-      this.next += STEP;
-      this.step++;
+  /** 0 far from the summit, 1 on it: the music box gives way to the choir. */
+  blend(closeness: number): void {
+    this.closeness = closeness;
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    if (closeness > 0) this.summit ??= new Track(ctx, this.musicBus, "choir.mp3", 6 * 7.4);
+    for (const [track, part] of [[this.town, 1 - closeness], [this.summit, closeness]] as const) {
+      if (!track) continue;
+      if (part > 0) track.keepPlaying();
+      track.level.gain.setTargetAtTime(Math.sin((part * Math.PI) / 2), ctx.currentTime, 0.9);
     }
   }
 
-  private pluck(note: number, t: number, gain: number, bus = this.musicBus): void {
+  private pluck(note: number, t: number, gain: number, bus: GainNode): void {
     for (const [ratio, level, decay] of [[1, 1, 1.9], [2.01, 0.3, 0.9], [5.4, 0.1, 0.25]]) {
       const osc = new OscillatorNode(this.ctx!, { frequency: hz(note) * ratio });
       const env = new GainNode(this.ctx!, { gain: 0 });
@@ -127,21 +144,6 @@ export class Sound {
       osc.connect(env).connect(bus);
       osc.start(t);
       osc.stop(t + decay + 0.05);
-    }
-  }
-
-  private pad(note: number, t: number, length: number): void {
-    const filter = new BiquadFilterNode(this.ctx!, { type: "lowpass", frequency: 620 });
-    const env = new GainNode(this.ctx!, { gain: 0 });
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(0.02, t + length * 0.35);
-    env.gain.linearRampToValueAtTime(0, t + length * 1.25);
-    filter.connect(env).connect(this.musicBus);
-    for (const detune of [-7, 6]) {
-      const osc = new OscillatorNode(this.ctx!, { type: "sawtooth", frequency: hz(note), detune });
-      osc.connect(filter);
-      osc.start(t);
-      osc.stop(t + length * 1.3);
     }
   }
 }

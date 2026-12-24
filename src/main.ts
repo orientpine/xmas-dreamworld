@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { type Ground, Sound } from "./audio";
-import { Beanie } from "./beanie";
 import { Controls } from "./controls";
 import { Guide } from "./guide";
-import { BALL, BRIDGE, bridgeHeight, confine, iceAt, SUMMIT, surfaceAt, TREE, VIEWPOINTS, wetAt } from "./layout";
+import { BALL, BRIDGE, bridgeHeight, confine, iceAt, SUMMIT, surfaceAt, terrainHeight, TREE, VIEWPOINTS, wetAt } from "./layout";
 import { clamp, lerp, noiseTexture, smoothstep } from "./noise";
+import { Panorama } from "./panorama";
 import { Post } from "./post";
-import { Quality, type Tier, TIERS } from "./quality";
+import { PHONE_BEST, PHONE_START, Quality, type Tier, TIERS } from "./quality";
 import { skyFragment, skyVertex } from "./shaders";
 import { Sleigh } from "./sleigh";
 import { buildWorld, type Uniforms, type World } from "./world";
@@ -25,8 +25,15 @@ const startLabel = $("#start span");
 const hud = $("#hud");
 const place = $("#place");
 const params = new URLSearchParams(location.search);
+const option = (name: string): number | undefined => {
+  const value = Number.parseFloat(params.get(name) ?? "");
+  return Number.isFinite(value) ? value : undefined;
+};
+
 const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+$("#upright").addEventListener("click", () => document.body.classList.add("upright"));
 
 async function main(): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: "high-performance" });
@@ -46,6 +53,7 @@ async function main(): Promise<void> {
     uMirrorMatrix: { value: new THREE.Matrix4() },
     uReflection: { value: mirrorTarget.texture },
     uPixels: { value: 600 },
+    uBoost: { value: 1 },
     uBall: { value: new THREE.Vector3(0, BALL.y, BALL.z) },
     uTree: { value: new THREE.Vector3(0, TREE.y, TREE.z) },
     uAurora: { value: 0.35 },
@@ -55,13 +63,14 @@ async function main(): Promise<void> {
     uReveal: { value: 0 },
   };
 
-  const world: World = await buildWorld(shared, moon, (done, label) => {
+  const world: World = await buildWorld(shared, moon, touch, (done, label) => {
     startButton.style.setProperty("--done", `${Math.round(done * 100)}%`);
     if (label) startLabel.textContent = label;
   });
+  const panorama = touch ? new Panorama(renderer, shared) : undefined;
   const sky = new THREE.Mesh(
     new THREE.IcosahedronGeometry(1, 4),
-    new THREE.ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: shared, side: THREE.DoubleSide, depthWrite: false, defines: { AURORA_STEPS: touch ? 9 : 16 } }),
+    new THREE.ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: { ...shared, uPanorama: { value: panorama?.target.texture ?? null } }, side: THREE.DoubleSide, depthWrite: false, defines: panorama ? { SKY_READ: "" } : { AURORA_STEPS: 16 } }),
   );
   sky.frustumCulled = false;
   sky.renderOrder = 5;
@@ -88,15 +97,15 @@ async function main(): Promise<void> {
     const pw = Math.round(w * ratio);
     height = Math.round(h * ratio);
     renderer.setSize(pw, height, false);
-    post.resize(pw, height, tier.samples);
+    post.resize(pw, height, tier.samples, tier.shading);
     mirrorTarget.setSize(Math.round(pw * tier.mirror), Math.round(height * tier.mirror));
     camera.aspect = w / h;
     lens = w < h ? 80 : 68;
     camera.fov = lens;
     camera.updateProjectionMatrix();
   };
-  const forced = params.get("q");
-  const quality = new Quality(forced ? clamp(Number(forced), 0, TIERS.length - 1) : touch ? 2 : 3, forced !== null, (t) => {
+  const forced = option("q");
+  const quality = new Quality(forced !== undefined ? clamp(Math.trunc(forced), 0, TIERS.length - 1) : touch ? PHONE_START : PHONE_BEST + 1, touch ? PHONE_BEST : TIERS.length - 1, forced !== undefined, (t) => {
     tier = t;
     resize();
   });
@@ -104,11 +113,10 @@ async function main(): Promise<void> {
 
   const controls = new Controls(canvas);
   const sound = new Sound();
-  const beanie = new Beanie($("#song"), () => sound.setMusic(true));
-  const spot = VIEWPOINTS[clamp(Number(params.get("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
+  const spot = VIEWPOINTS[clamp(Math.trunc(option("spot") ?? 1) - 1, 0, VIEWPOINTS.length - 1)];
   const feet = new THREE.Vector3(spot.x, 0, spot.z);
   feet.y = surfaceAt(feet.x, feet.z, 99);
-  controls.yaw = params.has("yaw") ? Number(params.get("yaw")) : spot.yaw;
+  controls.yaw = option("yaw") ?? spot.yaw;
   controls.pitch = spot.pitch;
   guide.gather(feet);
   const speed = new THREE.Vector2();
@@ -154,10 +162,8 @@ async function main(): Promise<void> {
     reveal = { t: 0, yaw: ((((controls.yaw + 1.6) % turn) + turn) % turn) - 1.6, pitch: controls.pitch, from: feet.clone() };
     speed.set(0, 0);
     sound.swell(true);
-    beanie.swell(true);
     setTimeout(() => {
       sound.swell(false);
-      beanie.swell(false);
     }, (REVEAL + 9) * 1000);
   };
   const pan = (dt: number) => {
@@ -234,12 +240,13 @@ async function main(): Promise<void> {
     feet.z += speed.y * dt;
     confine(feet, from.x);
     const deck = bridgeHeight(feet.z);
+    const height = feet.y - terrainHeight(feet.x, feet.z);
     for (const o of world.solids) {
       const dx = feet.x - o.x;
       const dz = feet.z - o.z;
       const r = o.r + 0.35;
       const d = Math.hypot(dx, dz);
-      if (d < r && d > 0.001 && feet.y < 3) {
+      if (d < r && d > 0.001 && height < 3) {
         feet.x = o.x + (dx / d) * r;
         feet.z = o.z + (dz / d) * r;
       }
@@ -311,6 +318,7 @@ async function main(): Promise<void> {
   let last = performance.now();
   let time = 0;
   let fade = 0;
+  let frames = 0;
   const frame = (now: number) => {
     const real = (now - last) / 1000;
     last = now;
@@ -343,12 +351,17 @@ async function main(): Promise<void> {
     shared.uTime.value = time;
     shared.uAurora.value = (0.45 + 0.55 * smoothstep(-110, -230, feet.z)) * (1 - 0.95 * smoothstep(-415, -440, feet.z) * (1 - high)) + 0.35 * high;
 
+    if (frames++ % 20 === 0) {
+      world.prune(camera.position, tier);
+      sound.blend(smoothstep(80, 14, Math.hypot(feet.x - SUMMIT.x, feet.y - SUMMIT.y, feet.z - SUMMIT.z)));
+    }
+    panorama?.refresh();
     if (feet.z > -432 || feet.y > 20) drawMirror();
     shared.uEye.value.copy(camera.position);
     shared.uPixels.value = (height / 2) * camera.projectionMatrix.elements[5];
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
-    post.render(time, fade);
+    post.render(time, fade, camera);
     quality.tick(real);
   };
   renderer.compile(scene, camera);
@@ -359,16 +372,21 @@ async function main(): Promise<void> {
     dreamworld: () => ({ fps: Math.round(quality.fps), tier: quality.tier, x: feet.x, y: feet.y, z: feet.z, yaw: controls.yaw, pitch: controls.pitch, found: [...found] }),
   });
 
+  // Geometry leaves main memory once uploaded, so a lost graphics context needs a fresh start.
+  canvas.addEventListener("webglcontextrestored", () => location.reload());
+
   startLabel.textContent = "걷기 시작";
   startButton.disabled = false;
   startButton.addEventListener("click", () => {
     started = true;
+    document.body.classList.add("playing");
     controls.enabled = true;
     sound.start();
-    if ($("#music").getAttribute("aria-pressed") === "true") beanie.play();
     if (!touch) controls.lock();
     intro.classList.add("leaving");
-    intro.addEventListener("transitionend", () => { intro.hidden = true; }, { once: true });
+    intro.addEventListener("transitionend", (e) => {
+      if (e.target === intro && e.propertyName === "opacity") intro.hidden = true;
+    });
     hud.hidden = false;
     announce(VIEWPOINTS.indexOf(spot));
     startButton.blur();
@@ -383,12 +401,7 @@ async function main(): Promise<void> {
       button.blur();
     });
   };
-  toggle("#music", (on) => {
-    if (!on) {
-      beanie.stop();
-      sound.setMusic(false);
-    } else if (started) beanie.play();
-  });
+  toggle("#music", (on) => sound.setMusic(on));
   toggle("#steps", (on) => sound.setEffects(on));
 }
 

@@ -26,6 +26,9 @@ export class Builder {
   readonly uv: number[] = [];
   readonly info: number[] = [];
   readonly idx: number[] = [];
+  /** Triangles of small trim, worth drawing only from nearby. */
+  readonly fineIdx: number[] = [];
+  private trim = false;
   readonly bPos: number[] = [];
   readonly bCol: number[] = [];
   readonly bInfo: number[] = [];
@@ -76,8 +79,10 @@ export class Builder {
       this.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
       this.info.push(mat, this.bob[0], this.bob[1], emissive);
     }
-    if (g.index) for (let i = 0; i < g.index.count; i++) this.idx.push(base + g.index.getX(i));
-    else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
+    g.computeBoundingSphere();
+    const idx = this.trim || g.boundingSphere!.radius < 0.62 ? this.fineIdx : this.idx;
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+    else for (let i = 0; i < p.count; i++) idx.push(base + i);
     g.dispose();
   }
 
@@ -158,7 +163,9 @@ export class Builder {
     const curve = new THREE.CatmullRomCurve3(path, false, "centripetal");
     const length = curve.getLength();
     if (leafy) {
+      this.trim = true;
       this.mesh(new THREE.TubeGeometry(curve, Math.max(2, Math.round(length / 0.7)), spread * 0.75, 4), [0.012, 0.03, 0.028], MAT.foliage);
+      this.trim = false;
     }
     const count = Math.round(length * density);
     for (let i = 0; i < count; i++) {

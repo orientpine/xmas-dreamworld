@@ -20,7 +20,7 @@ export class Controls {
       if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code);
       if (!e.repeat) this.stir++;
-      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+      if (e.code.startsWith("Arrow") || (e.code === "Space" && !(e.target instanceof HTMLButtonElement))) e.preventDefault();
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", () => this.release());

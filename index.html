@@ -33,12 +33,8 @@
   <button id="steps" type="button" aria-pressed="true">발소리</button>
 </div>
 
-<aside id="song" aria-label="음악: VØVK, beanie" hidden>
-  <div id="beanie-player"></div>
-</aside>
-
 <main id="intro">
-  <h1>꿈속의<br>크리스마스 거리</h1>
+  <h1>꿈속의 <br>크리스마스 거리</h1>
   <p class="lead">작은 요정을 따라 길 끝의 하늘까지 걸어가 보세요.</p>
   <dl class="desktop">
     <div><dt>걷기</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키</dd></div>
@@ -54,6 +50,15 @@
   </dl>
   <button id="start" type="button" disabled><span>거리를 준비하는 중</span></button>
 </main>
+<section id="turn" aria-labelledby="turn-title">
+  <svg viewBox="0 0 120 120" aria-hidden="true">
+    <path class="arc" d="M22 48A42 42 0 0 1 60 18M60 18l-9-7M60 18l-8 9M98 72a42 42 0 0 1-38 30M60 102l9 7M60 102l8-9"/>
+    <g class="phone"><rect x="42" y="28" width="36" height="64" rx="7"/><path d="M55 35h10M56 86h8"/></g>
+  </svg>
+  <h2 id="turn-title">가로로 돌려서<br>플레이해 주세요</h2>
+  <p>넓은 풍경이 한눈에 들어와요.</p>
+  <button id="upright" type="button">세로로 계속</button>
+</section>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

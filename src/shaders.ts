@@ -40,6 +40,11 @@ vec3 applyFog(vec3 c, vec3 p) {
 `;
 
 const BOB = /* glsl */ `
+#ifdef LITE
+#define LARGEST 0.13
+#else
+#define LARGEST 0.24
+#endif
 float bobOffset(vec2 bob) { return bob.x * sin(uTime * 0.55 + bob.y); }
 `;
 
@@ -53,6 +58,9 @@ uniform mat4 uPlace;
 attribute vec3 aCol;
 attribute vec3 aGlow;
 attribute vec4 aInfo;
+#ifdef SCATTER
+attribute vec3 aWarm;
+#endif
 #ifdef PEOPLE
 attribute float aLimb;
 attribute vec3 aCoat;
@@ -79,6 +87,10 @@ void main() {
   p = (instanceMatrix * vec4(p, 1.0)).xyz;
   n = mat3(instanceMatrix) * n;
 #endif
+#ifdef SCATTER
+  p = (instanceMatrix * vec4(p, 1.0)).xyz;
+  n = mat3(instanceMatrix) * n;
+#endif
   vRest = p;
 #ifdef PLACED
   p.y += aInfo.y * sin(uTime * 5.0 + aInfo.z);
@@ -91,6 +103,9 @@ void main() {
   vPos = p;
   vNor = n;
   vGlow = aGlow;
+#ifdef SCATTER
+  vGlow = aWarm * (0.30 + 0.70 * exp(-max(position.y, 0.0) * 0.30));
+#endif
   vUv = uv;
   vMat = vec2(aInfo.x, aInfo.w);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -127,7 +142,9 @@ void main() {
 
   if (mat == 1.0) {
     N = bump(N, q, 0.16, 5.0);
+#ifndef LITE
     N = bump(N, q, 0.9, 1.6);
+#endif
     moonWrap = 0.25;
     rim = 0.22;
     float grain = texture2D(uNoise, q * 3.1).b;
@@ -181,15 +198,24 @@ void main() {
     // Backdrop: moonlit silhouettes under a fixed haze, sinking into valley mist.
     vec3 d = normalize(vPos - uEye);
     d.y = max(d.y, 0.02);
+    N = bump(N, vec2(vRest.x + vRest.z * 0.5, vRest.y + vRest.z * 0.5), 0.016, 7.0);
+    N = bump(N, vec2(vRest.x + vRest.z * 0.5, vRest.y + vRest.z * 0.5), 0.06, 3.0);
     vec3 lit = alb * (vec3(0.020, 0.036, 0.105) + vec3(0.085, 0.165, 0.420) * max(dot(N, uMoon) + 0.15, 0.0) + vec3(0.80, 0.34, 0.13) * max(dot(N, uSun), 0.0) * 0.55);
-    lit *= 0.6 + 0.8 * texture2D(uNoise, vec2(vRest.x + vRest.z, vRest.y) * 0.011).r;
+    // Wooded lower slopes and wind-cut snow above, both finer than the mesh.
+    vec2 face = vec2(vRest.x + vRest.z * 0.6, vRest.y * 1.6 + vRest.z * 0.35);
+    float grove = smoothstep(0.36, 0.52, texture2D(uNoise, face * 0.009).r) * smoothstep(120.0, 30.0, vRest.y);
+    float crown = texture2D(uNoise, face * 0.085).a;
+    float snowy = step(0.3, vCol.r);
+    lit = mix(lit, lit * (0.16 + 0.55 * crown), grove * snowy * 0.85);
+    lit *= mix(1.0, 0.55 + 0.9 * texture2D(uNoise, face * vec2(0.030, 0.012)).r, snowy);
+    lit *= 0.7 + 0.6 * texture2D(uNoise, face * 0.011).r;
     float mist = clamp(vMat.y + 0.45 * exp(-max(vPos.y, 0.0) * 0.045), 0.0, 0.96);
     gl_FragColor = vec4(mix(lit, skyBase(d) * 1.25, mist), 1.0);
     return;
   }
 
   float moon = max((dot(N, uMoon) + moonWrap) / (1.0 + moonWrap), 0.0);
-  vec3 ambient = mix(vec3(0.006, 0.009, 0.030), vec3(0.016, 0.032, 0.105), N.y * 0.5 + 0.5);
+  vec3 ambient = mix(vec3(0.006, 0.009, 0.030), vec3(0.016, 0.032, 0.105), N.y * 0.5 + 0.5) * (mat == 6.0 ? 2.6 : 1.0);
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
   vec3 gold = vec3(0.95, 0.38, 0.12) * max(dot(N, uSun), 0.0) * sunReach(vPos);
   vec3 c = alb * (ambient + vec3(0.10, 0.19, 0.46) * moon + gold + glow) + emit;
@@ -244,6 +270,15 @@ void main() {
   vec2 g1 = vec2(texture2D(uNoise, q * 0.55 + vec2(e, 0.0)).a, texture2D(uNoise, q * 0.55 + vec2(0.0, e)).a) - c1;
   vec3 N = normalize(vNor + vec3(-g0.x, 0.0, -g0.y) * 4.0 + vec3(-g1.x, 0.0, -g1.y) * 5.0 * (0.25 + 0.75 * near) * (1.0 - 0.65 * smoothstep(-396.0, -430.0, vPos.z)));
 
+  // Slopes: drifts and wind ridges large enough to read from far above.
+  float slope = 1.0 - smoothstep(0.02, 0.35, wet);
+  float d0 = texture2D(uNoise, q * 0.024).r;
+  float d1 = texture2D(uNoise, q * vec2(0.075, 0.036) + 0.3).a;
+  vec2 dg = vec2(texture2D(uNoise, q * 0.024 + vec2(e, 0.0)).r, texture2D(uNoise, q * 0.024 + vec2(0.0, e)).r) - d0;
+  vec2 dh = vec2(texture2D(uNoise, q * vec2(0.075, 0.036) + 0.3 + vec2(e, 0.0)).a, texture2D(uNoise, q * vec2(0.075, 0.036) + 0.3 + vec2(0.0, e)).a) - d1;
+  float away = smoothstep(10.0, 60.0, dist) * slope;
+  N = normalize(N - vec3(dg.x, 0.0, dg.y) * 6.0 * away - vec3(dh.x, 0.0, dh.y) * 2.6 * away);
+
   // Snowfield: rounded pillows that catch the low sun on one side.
   float field = smoothstep(-396.0, -430.0, vPos.z);
   float p0 = texture2D(uNoise, q * 0.085).a;
@@ -263,7 +298,7 @@ void main() {
   float moon = max((dot(N, uMoon) + 0.2) / 1.2, 0.0) * vGround.z;
   vec3 ambient = vec3(0.012, 0.025, 0.088) * (0.55 + 0.45 * vGround.z);
   vec3 warm = vGlow * (0.65 + 0.9 * clamp(N.y - 0.55 + (c1 - 0.5) * 1.3, 0.0, 1.0));
-  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * mix(1.0, 0.88 + 0.18 * crest, field) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.70, 0.60, 0.075) * smoothstep(-0.05, 0.55, dot(N, uSun)) * (0.72 + 0.38 * crest) * field);
+  vec3 snowCol = vec3(0.60, 0.70, 0.95) * (0.72 + 0.5 * c1) * mix(1.0, 0.62 + 0.62 * d1, away * 0.8) * mix(1.0, 0.88 + 0.18 * crest, field) * (ambient + vec3(0.075, 0.150, 0.400) * moon * (1.0 - 0.55 * field) + warm + vec3(1.70, 0.60, 0.075) * smoothstep(-0.05, 0.55, dot(N, uSun)) * (0.72 + 0.38 * crest) * field);
   float grain = texture2D(uNoise, q * 2.7).b;
   float spark = step(0.988, grain) * step(0.5, fract(grain * 77.0 + dot(V, vec3(9.0, 4.0, 7.0))));
   snowCol += (vec3(0.4, 0.6, 1.0) * 0.4 * moon + vGlow * 1.5) * spark * exp(-dist * 0.08);
@@ -276,8 +311,12 @@ void main() {
   vec3 refl = texture2D(uReflection, uv).rgb * 0.34;
   refl += texture2D(uReflection, uv + vec2(0.0, smear)).rgb * 0.22;
   refl += texture2D(uReflection, uv - vec2(0.0, smear)).rgb * 0.22;
+#ifdef LITE
+  refl *= 1.28;
+#else
   refl += texture2D(uReflection, uv + vec2(0.0, smear * 2.3)).rgb * 0.11;
   refl += texture2D(uReflection, uv - vec2(0.0, smear * 2.3)).rgb * 0.11;
+#endif
 
   float fres = pow(1.0 - max(V.y, 0.0), 3.0);
   vec3 stone = vec3(0.022, 0.028, 0.050) * (0.4 + 1.2 * c1) * (ambient * 3.0 + vGlow * 1.3 + vec3(0.10, 0.2, 0.5) * moon);
@@ -299,6 +338,7 @@ export const bulbVertex = /* glsl */ `
 ${COMMON}
 ${BOB}
 uniform float uPixels;
+uniform float uBoost;
 uniform float uReveal;
 uniform vec3 uBall;
 uniform vec3 uTree;
@@ -349,14 +389,14 @@ void main() {
   gl_Position = projectionMatrix * mv;
   // The sprite is wider than the bulb so the halo has room; tiny sprites trade size for brightness.
   float px = size * 3.4 * uPixels / max(-mv.z, 0.1);
-  float shown = clamp(px, 1.6, uPixels * 0.24);
+  float shown = clamp(px, 1.6, uPixels * LARGEST);
   float keep = min(1.0, px / shown);
   gl_PointSize = shown;
   float haze = exp(-pow(length(p - uEye) * uFog, 1.35) * 0.55);
   if (kind > 3.5) haze = max(haze, 0.62);
   float clip = uMirror > 0.5 && p.y < 0.0 ? 0.0 : 1.0;
   // From the summit the far town may shine brighter than its size allows.
-  vCol = aCol * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
+  vCol = aCol * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
 }
 `;
 
@@ -389,7 +429,16 @@ uniform float uAurora;
 uniform vec3 uMeteorHead;
 uniform vec3 uMeteorTail;
 uniform float uMeteor;
+#ifdef SKY_READ
+uniform sampler2D uPanorama;
+#endif
+#ifdef SKY_BAKE
+varying vec2 vUv;
+#else
 varying vec3 vDir;
+#endif
+/** The painted sky starts this far (radians) below the horizon. */
+const float LOW = 0.06;
 
 /** One placed cloud: centre and radii in turns; 1 at the heart, 0 at the rim, negative outside. */
 float mound(vec2 p, vec2 c, vec2 r) {
@@ -429,17 +478,30 @@ float cloud(vec2 p) {
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
 void main() {
+#ifdef SKY_BAKE
+  float az = (vUv.x - 0.5) * 6.2831853, el = vUv.y * (1.5707963 + LOW) - LOW;
+  vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
+#else
   vec3 d = normalize(vDir);
+#endif
+#ifdef SKY_READ
+  vec3 c = vec3(0.0);
+#else
   vec3 c = skyBase(d);
+#endif
+  float cover = 0.0;
   float up = smoothstep(-0.02, 0.10, d.y);
   float m = max(dot(d, uMoon), 0.0);
 
+#ifndef SKY_BAKE
   vec3 cell = d * 95.0;
   vec3 id = floor(cell);
   float h = hash(id);
   float star = step(0.975, h) * smoothstep(0.16, 0.0, length(fract(cell) - 0.5 - 0.25 * (vec3(hash(id + 1.0), hash(id + 2.0), hash(id + 3.0)) - 0.5)));
   c += mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.62, 0.34), hash(id + 5.0)) * star * (0.5 + 0.5 * sin(uTime * 1.6 + h * 900.0)) * 1.1 * up;
 
+#endif
+#ifndef SKY_READ
   // Electric-blue streaks raking across the upper sky.
   if (d.y > 0.0) {
     vec2 p = d.xz / (d.y + 0.30);
@@ -464,6 +526,8 @@ void main() {
     c += a / float(AURORA_STEPS) * 0.85 * uAurora * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
   }
 
+#endif
+#ifndef SKY_BAKE
   // Moon disc with soft maria.
   vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0)));
   vec3 top = cross(side, uMoon);
@@ -479,6 +543,8 @@ void main() {
   float sd = length(d - uSun) / 0.034;
   c += vec3(3.2, 2.6, 1.9) * smoothstep(1.0, 0.86, sd) + vec3(1.0, 0.42, 0.20) * exp(-sd * 0.42) * 0.8;
 
+#endif
+#ifndef SKY_READ
   // Towering clouds: dark bodies whose edges burn silver by the moon and gold by the sun.
   if (d.y > -0.01) {
     const float TURN = 6.2831853;
@@ -490,7 +556,7 @@ void main() {
     toMoon.x -= floor(toMoon.x + 0.5);
     toSun.x -= floor(toSun.x + 0.5);
     float n = cloud(p);
-    float cover = smoothstep(0.510, 0.545, n) * smoothstep(0.0, 0.05, d.y) * smoothstep(0.97, 0.75, d.y);
+    cover = smoothstep(0.510, 0.545, n) * smoothstep(0.0, 0.05, d.y) * smoothstep(0.97, 0.75, d.y);
     if (cover > 0.0) {
       float body = smoothstep(0.53, 0.70, n);
       float byMoon = clamp((n - cloud(p + normalize(toMoon + 1e-5) * 0.009)) * 11.0 + 0.28, 0.0, 1.4);
@@ -503,13 +569,20 @@ void main() {
     }
   }
 
+#endif
+#ifdef SKY_READ
+  vec4 painted = textureLod(uPanorama, vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, (asin(clamp(d.y, -1.0, 1.0)) + LOW) / (1.5707963 + LOW)), 0.0);
+  c = painted.rgb + c * (1.0 - painted.a);
+#endif
+#ifndef SKY_BAKE
   if (uMeteor > 0.0) {
     vec3 ab = uMeteorHead - uMeteorTail;
     float t = clamp(dot(d - uMeteorTail, ab) / dot(ab, ab), 0.0, 1.0);
     float far = length(d - uMeteorTail - ab * t);
     c += vec3(0.85, 0.93, 1.0) * uMeteor * t * t * (smoothstep(0.0028, 0.0, far) * 2.6 + exp(-far * 210.0) * 0.5);
   }
-  gl_FragColor = vec4(c, 1.0);
+#endif
+  gl_FragColor = vec4(c, cover * 0.96);
 }
 `;
 
@@ -697,12 +770,21 @@ export const finalFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap;
 uniform sampler2D uBloom;
+uniform sampler2D uShade;
+uniform float uShading;
 uniform float uTime;
 uniform float uFade;
 varying vec2 vUv;
 vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
-  vec3 c = texture2D(uMap, vUv).rgb + texture2D(uBloom, vUv).rgb * 0.31;
+  vec3 c = texture2D(uMap, vUv).rgb;
+  if (uShading > 0.5) {
+    vec2 px = 1.0 / vec2(textureSize(uShade, 0));
+    float shade = 0.25 * (texture2D(uShade, vUv + px * vec2(-1.0, -1.0)).r + texture2D(uShade, vUv + px * vec2(1.0, -1.0)).r + texture2D(uShade, vUv + px * vec2(-1.0, 1.0)).r + texture2D(uShade, vUv + px).r);
+    // Lamps shine through; only lit surfaces take the shade.
+    c *= mix(shade, 1.0, smoothstep(0.35, 1.0, max(c.r, max(c.g, c.b))));
+  }
+  c += texture2D(uBloom, vUv).rgb * 0.31;
   vec2 k = vUv - 0.5;
   c *= 1.0 - dot(k, k) * 0.75;
   c = film(c * 0.98);
@@ -712,5 +794,36 @@ void main() {
   c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float dither = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   gl_FragColor = vec4(c * uFade + dither / 200.0, 1.0);
+}
+`;
+
+/** Ambient occlusion from depth alone: corners, eaves and tree feet darken. */
+export const shadeFragment = /* glsl */ `
+precision highp float;
+uniform sampler2D uMap;
+uniform vec2 uTexel;
+uniform vec4 uLens;
+varying vec2 vUv;
+float depthAt(vec2 uv) { float z = texture2D(uMap, uv).r * 2.0 - 1.0; return 2.0 * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }
+vec3 place(vec2 uv) { float d = depthAt(uv); return vec3((uv * 2.0 - 1.0) * uLens.zw * d, -d); }
+void main() {
+  vec3 p = place(vUv);
+  if (-p.z > 260.0) { gl_FragColor = vec4(1.0); return; }
+  vec3 rx = place(vUv + vec2(uTexel.x, 0.0)) - p, lx = p - place(vUv - vec2(uTexel.x, 0.0));
+  vec3 uy = place(vUv + vec2(0.0, uTexel.y)) - p, dy = p - place(vUv - vec2(0.0, uTexel.y));
+  vec3 n = normalize(cross(abs(rx.z) < abs(lx.z) ? rx : lx, abs(uy.z) < abs(dy.z) ? uy : dy));
+  float reach = 0.55 + 0.016 * -p.z;
+  float spin = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+  float sum = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float f = (float(i) + 0.6) / 12.0;
+    float a = spin + float(i) * 2.4;
+    vec2 uv = vUv + vec2(cos(a), sin(a)) * f * min(reach / (-p.z * uLens.z), 0.10) * vec2(0.5, 0.5 * uLens.z / uLens.w);
+    vec3 v = place(uv) - p;
+    float d2 = dot(v, v);
+    sum += max(dot(n, v) - 0.012 * -p.z * 0.4 - 0.02, 0.0) / (d2 + 0.05) * smoothstep(reach * reach * 2.5, 0.0, d2);
+  }
+  float shade = clamp(1.0 - sum * reach * 0.34, 0.25, 1.0);
+  gl_FragColor = vec4(vec3(mix(shade, 1.0, smoothstep(120.0, 260.0, -p.z))), 1.0);
 }
 `;

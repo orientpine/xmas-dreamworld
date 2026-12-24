@@ -4,7 +4,7 @@ import { terrainHeight } from "./layout";
 import { lerp, noise2, smoothstep } from "./noise";
 
 /**
- * Everything beyond the walkable world: low-poly silhouettes and distant lights.
+ * Everything beyond the walkable world: silhouettes and distant lights.
  * These surfaces skip the scene fog; each carries its own fixed haze (0 near, 1 lost in the sky).
  */
 const SNOW: RGB = [0.5, 0.6, 0.88];
@@ -33,10 +33,11 @@ function ridge(r: Range, a: number): number {
 }
 
 function mountains(b: Builder, r: Range): void {
-  b.sheet(230, 6, (u, v) => {
+  b.sheet(460, 16, (u, v) => {
     const a = u * Math.PI * 2;
     const p = around(a, r.away + 46 * v + 16 * noise2(Math.cos(a) * 30 + r.seed, Math.sin(a) * 30 + v * 5));
-    const crag = v > 0 && v < 1 ? (noise2(Math.cos(a) * 42 + v * 9, Math.sin(a) * 42 + r.seed) - 0.5) * 0.2 : 0;
+    const gully = (k: number) => 1 - Math.abs(noise2(Math.cos(a) * k + v * k * 0.13 + r.seed, Math.sin(a) * k - v * k * 0.1) * 2 - 1);
+    const crag = v < 1 ? (gully(26) * 0.6 + gully(61) * 0.3 + gully(140) * 0.12 - 0.55) * 0.3 * Math.min(1, v * 4) : 0;
     return [p.x, -46 + (ridge(r, a) + 46) * Math.min(1, v ** 0.85 + crag * v), p.z];
   }, SNOW, MAT.far, r.haze);
   // Villages gather in the folds of the slopes.
@@ -51,16 +52,22 @@ function mountains(b: Builder, r: Range): void {
   }
 }
 
+/** Ground point of the lowland: `a` around the walk, `v` from its inner to its outer edge. */
+export function valleyPoint(a: number, v: number): { x: number; y: number; z: number } {
+  const p = around(a, 58 + 135 * v);
+  const roll = 9 * noise2(Math.cos(a) * 14 + v * 4, Math.sin(a) * 14) + 5 * noise2(p.x * 0.045, p.z * 0.045) + 1.8 * noise2(p.x * 0.13, p.z * 0.13);
+  return { x: p.x, y: -16 * v + roll - 60 * smoothstep(-0.55, -0.85, Math.sin(a)), z: p.z };
+}
+
 /** Snowy lowland between the walkable strip and the first range, seen from the summit. */
 function valley(b: Builder): void {
-  const floor = (a: number, v: number) => 3 - 16 * v + 9 * noise2(Math.cos(a) * 14 + v * 4, Math.sin(a) * 14) - 60 * smoothstep(-0.55, -0.85, Math.sin(a));
-  b.sheet(120, 5, (u, v) => { const a = u * Math.PI * 2; const p = around(a, 58 + 135 * v); return [p.x, floor(a, v), p.z]; }, SNOW, MAT.far, 0.12);
+  b.sheet(300, 22, (u, v) => { const p = valleyPoint(u * Math.PI * 2, v); return [p.x, p.y, p.z]; }, SNOW, MAT.far, 0.12);
   for (let i = 0; i < 2800; i++) {
     const a = b.rnd() * Math.PI * 2;
     const v = b.rnd();
     if (Math.sin(a) < -0.5 || noise2(Math.cos(a) * 20 + v * 6, Math.sin(a) * 20) < 0.4) continue;
-    const p = around(a, 58 + 135 * v);
-    b.bulb(v3(p.x, floor(a, v) + 2.5, p.z), b.pick(WARM), 0.45 + b.rnd() * 0.5, BULB.far, b.rnd(), 0);
+    const p = valleyPoint(a, v);
+    b.bulb(v3(p.x, p.y + 2.5, p.z), b.pick(WARM), 0.45 + b.rnd() * 0.5, BULB.far, b.rnd(), 0);
   }
 }
 
@@ -70,8 +77,8 @@ export function castle(b: Builder, x: number, y: number, z: number, s: number, h
     b.mesh(new THREE.BoxGeometry(26, 11, 9).translate(0, 5.5, 0), STONE, MAT.far, haze);
     const towers: [number, number, number, number][] = [[-14, 1, 3, 19], [14, 1, 3, 22], [-6, -2, 3.4, 29], [6.5, -1, 3, 25], [0.5, -4, 4.4, 40]];
     for (const [tx, tz, r, h] of towers) {
-      b.mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 8).translate(tx, h / 2, tz), STONE, MAT.far, haze);
-      b.mesh(new THREE.ConeGeometry(r * 1.35, r * 4, 8).translate(tx, h + r * 2, tz), SNOW, MAT.far, haze);
+      b.mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 18, 4).translate(tx, h / 2, tz), STONE, MAT.far, haze);
+      b.mesh(new THREE.ConeGeometry(r * 1.35, r * 4, 18, 3).translate(tx, h + r * 2, tz), SNOW, MAT.far, haze);
       b.bulb(v3(tx, h + r * 4.2, tz), [1, 0.6, 0.24], 1.5 * s, BULB.far, 0.5, 0);
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
@@ -83,11 +90,21 @@ export function castle(b: Builder, x: number, y: number, z: number, s: number, h
   });
 }
 
+/** Breaks up a smooth rock with bumps, leaving its seams closed. */
+function rough(g: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
+  const p = g.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const k = 1 + (noise2(p.getX(i) * 0.5 + 40, p.getY(i) * 0.4 + p.getZ(i) * 0.5 + 40) - 0.5) * 0.26 * amount;
+    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+  }
+  return g;
+}
+
 function isle(b: Builder, x: number, y: number, z: number, s: number, haze: number): void {
   b.floating(2.4, b.rnd() * 6, () => {
     b.within(new THREE.Matrix4().makeRotationY(b.rnd() * 6).scale(v3(s, s, s)).setPosition(x, y, z), () => {
-      b.mesh(new THREE.ConeGeometry(11, 17, 9, 2).rotateX(Math.PI).translate(0, -8.5, 0), STONE, MAT.far, haze);
-      b.mesh(new THREE.CylinderGeometry(10.4, 11.3, 1.5, 9).translate(0, 0.5, 0), SNOW, MAT.far, haze);
+      b.mesh(rough(new THREE.ConeGeometry(11, 17, 26, 8).rotateX(Math.PI).translate(0, -8.5, 0), 1.5), STONE, MAT.far, haze);
+      b.mesh(new THREE.SphereGeometry(11.3, 26, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.16, 1), SNOW, MAT.far, haze);
       for (let k = 0; k < 5; k++) {
         const a = k * 1.26 + b.rnd() * 0.5;
         const r = k === 0 ? 0 : 6.2;
@@ -174,7 +191,7 @@ export function backdrop(b: Builder): void {
   }
 
   // Sky lanterns rise for ever; the shader wraps them back to the ground.
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 1050; i++) {
     const side = b.rnd() < 0.5 ? -1 : 1;
     b.bulb(v3(side * (26 + b.rnd() ** 1.5 * 250), b.rnd() * 170, 60 - b.rnd() * 760), b.pick([WARM[0], WARM[1], WARM[3]]), 0.75 + b.rnd() * 0.7, BULB.lantern, b.rnd(), 0);
   }

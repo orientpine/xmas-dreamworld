@@ -29,6 +29,12 @@ function gableRoof(b: Builder, hw: number, y: number, z0: number, z1: number, ri
     const droop = Math.abs(s) > 0.85 ? (noise2(v * 14, hw * 3) - 0.3) * 0.3 : 0;
     return [s * (w + 0.12), top(s) + 0.05 + 0.5 * edge * lump - droop * (1 - edge), zAt(v) + (v - 0.5) * 0.16];
   }, SNOW, MAT.snow);
+  for (const s of [-1, 1]) {
+    for (let z = z0; z < z1 + over * 0.8; z += 0.42 / detail) {
+      const long = 0.18 + b.rnd() ** 2 * 0.75;
+      b.mesh(new THREE.ConeGeometry(0.05, long, 4).rotateX(Math.PI).translate(s * (w + 0.06), top(s) - long / 2 + 0.03, z + b.rnd() * 0.2), [0.35, 0.5, 0.8], MAT.ice);
+    }
+  }
   for (const [z, flip] of [[z1, 1], [z0, -1]] as const) {
     b.sheet(nu, 3, (u, v) => { const s = (u * 2 - 1) * flip; return [s * hw, y - 0.25 + rise * profile(s) * v, z]; }, wall, MAT.plaster);
   }
@@ -62,7 +68,7 @@ function hatRoof(b: Builder, r: number, x: number, y: number, z: number, height:
     const q = Math.sin(ang) * rr;
     return [s.p.x + (e.p.x - s.p.x) * f + c, s.p.y + (e.p.y - s.p.y) * f - Math.sin(a) * q, s.p.z + (e.p.z - s.p.z) * f + Math.cos(a) * q];
   };
-  b.sheet(18, 26, (u, v) => at(v, -u * Math.PI * 2, 0.1 * noise2(u * 9, v * 12) * (1 - v)), SNOW, MAT.snow);
+  b.sheet(30, 34, (u, v) => at(v, -u * Math.PI * 2, 0.1 * noise2(u * 9, v * 12) * (1 - v)), SNOW, MAT.snow);
   b.sheet(18, 1, (u, v) => { const q = at(0, u * Math.PI * 2, 0); return [x + (q[0] - x) * v, y - 0.2, z + (q[2] - z) * v]; }, TIMBER, MAT.wood);
   const spiral: THREE.Vector3[] = [];
   const brim: THREE.Vector3[] = [];
@@ -146,6 +152,12 @@ export function townhouse(b: Builder, o: TownhouseOptions): void {
           const x = (i + 0.5 - n / 2) * pitch;
           framedWindow(b, pitch * 0.5, h * 0.52, x, y + h * 0.24, front + 0.05, density);
           if (i > 0) b.box(0.17, h, 0.14, x - pitch / 2, y, front + 0.04, TIMBER, MAT.wood);
+        }
+        for (const s of [-1, 1]) {
+          b.within(new THREE.Matrix4().makeRotationY((s * Math.PI) / 2).setPosition((s * w) / 2, 0, front - (D + jut) / 2), () => {
+            for (const e of [-0.27, 0.27]) framedWindow(b, 1.05, h * 0.48, e * D, y + h * 0.26, 0.04, 0);
+            for (const e of [-0.5, 0, 0.5]) b.box(0.18, h, 0.12, e * (D + jut) * 0.98, y, 0.03, TIMBER, MAT.wood);
+          });
         }
         for (const s of [-1, 1]) b.rod(v3(s * w * 0.48, y + 0.1, front + 0.05), v3(s * (w * 0.48 - 0.65), y + h - 0.2, front + 0.05), 0.08, TIMBER, MAT.wood);
       }
@@ -311,13 +323,13 @@ export function snowman(b: Builder, x: number, y: number, z: number, s: number, 
 export function floatingRock(b: Builder, r: number, depth: number): void {
   const seed = b.rnd() * 50;
   const edge = (u: number) => r * (0.88 + 0.28 * noise2(Math.cos(u * Math.PI * 2) * 2 + seed, Math.sin(u * Math.PI * 2) * 2 + 9));
-  b.sheet(26, 7, (u, v) => {
+  b.sheet(44, 14, (u, v) => {
     const a = -u * Math.PI * 2;
     const rr = edge(u % 1) * (1 - v) ** 0.7;
     const rough = 1 + 0.3 * (noise2(Math.cos(a) * 4 + seed, v * 7 + Math.sin(a) * 4) - 0.5) * Math.sin(v * Math.PI);
     return [Math.cos(a) * rr * rough, -v * depth * (0.9 + 0.2 * rough), -Math.sin(a) * rr * rough];
   }, [0.07, 0.075, 0.11], MAT.stone);
-  b.sheet(26, 6, (u, v) => {
+  b.sheet(44, 8, (u, v) => {
     const a = -u * Math.PI * 2;
     const rr = edge(u % 1) * 1.1 * (1 - v);
     return [Math.cos(a) * rr, 0.45 * (1 - (1 - v) ** 6) - 0.75 * (1 - v) ** 12 + 0.12 * noise2(Math.cos(a) * rr + seed, Math.sin(a) * rr), Math.sin(a) * rr];

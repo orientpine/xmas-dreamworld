@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { LightField } from "./bake";
 import { Builder, MAT, type RGB, v3 } from "./builder";
-import { BALL, iceAt, roadX, terrainHeight, wetAt } from "./layout";
+import { BALL, iceAt, LAKE, PLAZA, roadX, terrainHeight, wetAt } from "./layout";
 import { rng } from "./noise";
+import type { Tier } from "./quality";
+import { Scenery } from "./scatter";
 import * as glsl from "./shaders";
 import { type Circle, type Shade, ZONES } from "./zones";
 
@@ -16,6 +18,8 @@ export interface World {
   /** Ground, glass and snowfall: never reflected. */
   unmirrored: THREE.Group;
   solids: Circle[];
+  /** Decides by distance from the eye what is drawn whole, simplified, or not at all. */
+  prune: (eye: THREE.Vector3, tier: Tier) => void;
   walkPeople: (time: number, dt: number) => void;
 }
 
@@ -27,7 +31,7 @@ function releaseAfterUpload(root: THREE.Object3D): void {
     if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
     const g: THREE.BufferGeometry = o.geometry;
     g.computeBoundingSphere();
-    for (const a of Object.values(g.attributes)) {
+    for (const a of [...Object.values(g.attributes), g.index]) {
       if (a instanceof THREE.BufferAttribute) a.onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0); });
     }
   });
@@ -61,8 +65,82 @@ export function surface(b: Builder, glow: Float32Array): THREE.BufferGeometry {
   g.setAttribute("aGlow", attr(glow, 3));
   g.setAttribute("uv", attr(b.uv, 2));
   g.setAttribute("aInfo", attr(b.info, 4));
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(b.idx), 1));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array([...b.idx, ...b.fineIdx]), 1));
   return g;
+}
+
+const CELL = { x: 160, y: 400, z: 64 };
+const cellOf = (x: number, y: number, z: number) => `${Math.floor(x / CELL.x + 0.5)}:${Math.floor(y / CELL.y)}:${Math.floor(z / CELL.z)}`;
+
+/** One cell of a zone: its main shapes, and the small trim that is dropped with distance. */
+interface Tile { main?: THREE.Mesh; trim?: THREE.Mesh; bounds: THREE.Sphere }
+/** One cell of bulbs in shuffled order, so that any leading part covers the cell evenly. */
+interface Glitter { points: THREE.Points; total: number; share: number; bounds: THREE.Sphere }
+
+/** Cuts a zone into cells, so that what is behind the camera or far away costs nothing. */
+function tiles(b: Builder, glow: Float32Array, material: THREE.ShaderMaterial): Tile[] {
+  const cells = new Map<string, [number[], number[]]>();
+  [b.idx, b.fineIdx].forEach((idx, fine) => {
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3;
+      const key = cellOf(b.pos[a], b.pos[a + 1], b.pos[a + 2]);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = [[], []]));
+      cell[fine].push(idx[i], idx[i + 1], idx[i + 2]);
+    }
+  });
+  return [...cells.values()].map((lists) => {
+    const renamed = new Map<number, number>();
+    const [main, trim] = lists.map((list) => new Uint32Array(list.map((v) => {
+      let n = renamed.get(v);
+      if (n === undefined) renamed.set(v, (n = renamed.size));
+      return n;
+    })));
+    const gather = (from: ArrayLike<number>, size: number) => {
+      const out = new Float32Array(renamed.size * size);
+      for (const [v, n] of renamed) for (let k = 0; k < size; k++) out[n * size + k] = from[v * size + k];
+      return new THREE.BufferAttribute(out, size);
+    };
+    const shared = { position: gather(b.pos, 3), normal: gather(b.nor, 3), aCol: gather(b.col, 3), aGlow: gather(glow, 3), uv: gather(b.uv, 2), aInfo: gather(b.info, 4) };
+    const part = (index: Uint32Array) => {
+      if (index.length === 0) return undefined;
+      const g = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(shared)) g.setAttribute(name, a);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.computeBoundingSphere();
+      return new THREE.Mesh(g, material);
+    };
+    const meshes = { main: part(main), trim: part(trim) };
+    return { ...meshes, bounds: (meshes.main ?? meshes.trim)!.geometry.boundingSphere! };
+  });
+}
+
+function glitter(b: Builder, material: THREE.ShaderMaterial): Glitter[] {
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < b.bPos.length / 3; i++) {
+    const key = cellOf(b.bPos[i * 3], b.bPos[i * 3 + 1], b.bPos[i * 3 + 2]);
+    const cell = cells.get(key);
+    if (cell) cell.push(i);
+    else cells.set(key, [i]);
+  }
+  const mix = rng(23);
+  return [...cells.values()].map((cell) => {
+    const order = cell.map((v) => ({ v, k: mix() })).sort((p, q) => p.k - q.k).map((e) => e.v);
+    const gather = (from: number[], size: number) => attr(order.flatMap((v) => from.slice(v * size, v * size + size)), size);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", gather(b.bPos, 3));
+    g.setAttribute("aCol", gather(b.bCol, 3));
+    g.setAttribute("aInfo", gather(b.bInfo, 3));
+    g.setAttribute("aBob", gather(b.bBob, 2));
+    g.computeBoundingSphere();
+    const points = new THREE.Points(g, material);
+    const entry: Glitter = { points, total: order.length, share: 1, bounds: g.boundingSphere! };
+    points.onBeforeRender = () => {
+      material.uniforms.uBoost.value = entry.share ** -0.75;
+      material.uniformsNeedUpdate = true;
+    };
+    return entry;
+  });
 }
 
 /** Fraction of moonlight that reaches a ground point past the houses and trees. */
@@ -90,7 +168,7 @@ function moonlight(x: number, z: number, shades: Shade[], moon: THREE.Vector3): 
 /** Snowfield around its viewpoint, meshed finely enough to show every mound. */
 const FINE = { x0: 11, x1: 66, z0: -479, z1: -424 };
 
-function groundPatch(xs: number[], zs: number[], field: LightField, shades: Shade[], moon: THREE.Vector3, sink = 0): THREE.BufferGeometry {
+function groundPatch(xs: number[], zs: number[], field: LightField, shades: Shade[], moon: THREE.Vector3, canopy: (x: number, z: number) => number, sink = 0): THREE.BufferGeometry {
   const nx = xs.length;
   const nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
@@ -107,7 +185,7 @@ function groundPatch(xs: number[], zs: number[], field: LightField, shades: Shad
       pos[k + 2] = z;
       info[k] = wetAt(x, z);
       info[k + 1] = iceAt(x, z);
-      info[k + 2] = moonlight(x, z, shades, moon);
+      info[k + 2] = moonlight(x, z, shades, moon) * canopy(x, z);
       if (i < nx - 1 && j < nz - 1) {
         const a = j * nx + i;
         idx.push(a, a + 1, a + nx, a + 1, a + nx + 1, a + nx);
@@ -170,41 +248,59 @@ function people(uniforms: Uniforms): { mesh: THREE.InstancedMesh; walk: World["w
   pair(1.4, -70, 1, 0.9, false);
   pair(-3.9, -88, -1, 0.8, false);
   for (const z of [-30, -61, -97]) folk.push({ x: 3.9 - rnd() * 7.5, z, dir: rnd() < 0.5 ? -1 : 1, speed: 1.1, size: 1 });
-  const standing = [[8.6, -146, 2.3], [9.2, -146.4, 2.6], [-1.6, -287, -0.6], [15.5, -443.4, 1.35], [16.1, -443.1, 1.5]];
+  const standing = [[8.6, -146, 2.3], [9.2, -146.4, 2.6], [15.5, -443.4, 1.35], [16.1, -443.1, 1.5]];
+  // Onlookers around the town tree, by the candy arches and on the lake shore.
+  for (let i = 0; i < 30; i++) {
+    const a = 0.5 + i * 0.187 + rnd() * 0.12;
+    const r = 12 + rnd() * 4.5;
+    standing.push([PLAZA.x + Math.cos(a) * r, PLAZA.z + Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a))]);
+  }
+  for (let i = 0; i < 16; i++) standing.push([(i % 2 ? 1 : -1) * (5.5 + rnd() * 9), -172 - i * 2.4, rnd() * 6]);
+  const skaters = Array.from({ length: 46 }, (_, i) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    return { x: side * (24 + rnd() * 14), z: LAKE.z + (rnd() - 0.5) * 62, r: 3 + rnd() * 11, a: rnd() * 6.28, pace: (rnd() < 0.5 ? -1 : 1) * (1.8 + rnd() * 2), size: rnd() < 0.25 ? 0.68 : 0.98 };
+  });
 
-  const total = folk.length + standing.length;
+  const total = folk.length + standing.length + skaters.length;
   const mesh = new THREE.InstancedMesh(geometry, material(glsl.worldVertex, glsl.worldFragment, uniforms, { side: THREE.DoubleSide, defines: { PEOPLE: "" } }), total);
   const coat = new Float32Array(total * 3).map(() => 0);
   const gait = new Float32Array(total * 2);
   for (let i = 0; i < total; i++) {
     coat.set(coats[Math.floor(rnd() * coats.length)], i * 3);
-    gait.set([rnd() * 6, i < folk.length ? folk[i].speed : 0], i * 2);
+    gait.set([rnd() * 6, i < folk.length ? folk[i].speed : i < folk.length + standing.length ? 0 : 0.45], i * 2);
   }
   geometry.setAttribute("aCoat", new THREE.InstancedBufferAttribute(coat, 3));
   geometry.setAttribute("aWalk", new THREE.InstancedBufferAttribute(gait, 2));
   mesh.frustumCulled = false;
   const m = new THREE.Matrix4();
   const set = (i: number, x: number, z: number, yaw: number, s: number) =>
-    mesh.setMatrixAt(i, m.makeRotationY(yaw).scale(v3(s, s, s)).setPosition(x, Math.max(0, z < -210 && z > -350 ? 14.02 : terrainHeight(x, z)), z));
+    mesh.setMatrixAt(i, m.makeRotationY(yaw).scale(v3(s, s, s)).setPosition(x, Math.max(0, terrainHeight(x, z)), z));
   standing.forEach(([x, z, yaw], i) => set(folk.length + i, x, z, yaw, 0.98));
   return {
     mesh,
     walk: (_, dt) => {
       folk.forEach((p, i) => {
         p.z += p.dir * p.speed * dt;
-        if (p.z < -112 || p.z > 9) p.dir *= -1;
+        if (p.z < -112) p.dir = 1;
+        else if (p.z > 9) p.dir = -1;
         set(i, p.x + roadX(p.z), p.z, p.dir < 0 ? Math.PI : 0, p.size);
+      });
+      skaters.forEach((p, i) => {
+        p.a += (p.pace / p.r) * dt;
+        const turn = p.pace > 0 ? 0 : Math.PI;
+        set(folk.length + standing.length + i, p.x + Math.cos(p.a) * p.r, p.z + Math.sin(p.a) * p.r, -p.a + turn, p.size);
       });
       mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }
 
-export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress: (done: number, label: string) => void): Promise<World> {
+export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, lite: boolean, progress: (done: number, label: string) => void): Promise<World> {
+  const defines = lite ? { LITE: "" } : {};
   const solids: Circle[] = [];
   const shades: Shade[] = [];
   const builders: Builder[] = [];
-  const steps = ZONES.length * 2 + 3;
+  const steps = ZONES.length * 2 + 5;
   let step = 0;
   const report = async (label: string) => {
     progress(step++ / steps, label);
@@ -218,34 +314,52 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
     builders.push(b);
   }
 
+  await report("숲과 집을 심는 중");
+  const planted = new Builder(4242);
+  const scenery = new Scenery(planted);
+  builders.push(planted);
+  const canopy = scenery.shade(moon);
   const field = new LightField(builders.map((b) => b.lights));
   const solid = new THREE.Group();
   const lights = new THREE.Group();
   const unmirrored = new THREE.Group();
-  const houses = material(glsl.worldVertex, glsl.worldFragment, shared, { side: THREE.DoubleSide });
-  const bulbs = material(glsl.bulbVertex, glsl.bulbFragment, shared, additive);
+  const houses = material(glsl.worldVertex, glsl.worldFragment, shared, { side: THREE.DoubleSide, defines });
+  const bulbs = material(glsl.bulbVertex, glsl.bulbFragment, { ...shared, uBoost: { value: 1 } }, { ...additive, defines });
+  const structures: Tile[] = [];
+  const sparks: Glitter[] = [];
+  let horizon = true;
   for (let b = builders.shift(); b; b = builders.shift()) {
     await report("불빛을 눈 위에 번지게 하는 중");
-    if (b.idx.length > 0) solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
-    lights.add(new THREE.Points(bulbGeometry(b), bulbs));
+    // The first zone is the horizon: always in view, never thinned.
+    if (horizon) {
+      solid.add(new THREE.Mesh(surface(b, field.bake(b.pos, b.nor)), houses));
+      lights.add(new THREE.Points(bulbGeometry(b), bulbs));
+      horizon = false;
+      continue;
+    }
+    structures.push(...tiles(b, field.bake(b.pos, b.nor), houses));
+    sparks.push(...glitter(b, bulbs));
   }
 
-  const ground = material(glsl.groundVertex, glsl.groundFragment, shared, { side: THREE.DoubleSide });
-  const across = range(-104, 104, 150, 1.7);
+  for (const t of structures) solid.add(...[t.main, t.trim].filter((m) => m !== undefined));
+  lights.add(...sparks.map((s) => s.points));
+
+  const ground = material(glsl.groundVertex, glsl.groundFragment, shared, { side: THREE.DoubleSide, defines });
+  const across = range(-104, 104, 190, 1.35);
   const cuts = [92, 0, -60, -120, -200, -300, -400, -516];
   for (let i = 0; i < cuts.length - 1; i++) {
     if (i % 3 === 0) await report("눈을 덮는 중");
-    unmirrored.add(new THREE.Mesh(groundPatch(across, range(cuts[i], cuts[i + 1], Math.round((cuts[i] - cuts[i + 1]) / 1.1)), field, shades, moon, 1.5), ground));
+    unmirrored.add(new THREE.Mesh(groundPatch(across, range(cuts[i], cuts[i + 1], Math.round((cuts[i] - cuts[i + 1]) / 1.1)), field, shades, moon, canopy, 1.5), ground));
   }
-  unmirrored.add(new THREE.Mesh(groundPatch(range(FINE.x0, FINE.x1, 165), range(FINE.z1, FINE.z0, 165), field, shades, moon), ground));
-  unmirrored.add(new THREE.Mesh(groundPatch(range(104, 560, 70), range(-300, -860, 90), field, [], moon), ground));
-  unmirrored.add(new THREE.Mesh(groundPatch(range(36, 104, 30), range(-516, -860, 60), field, [], moon), ground));
+  unmirrored.add(new THREE.Mesh(groundPatch(range(FINE.x0, FINE.x1, 165), range(FINE.z1, FINE.z0, 165), field, shades, moon, canopy), ground));
+  unmirrored.add(new THREE.Mesh(groundPatch(range(104, 560, 70), range(-300, -860, 90), field, [], moon, canopy), ground));
+  unmirrored.add(new THREE.Mesh(groundPatch(range(36, 104, 30), range(-516, -860, 60), field, [], moon, canopy), ground));
 
   const glass = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 72, 48), material(glsl.glassVertex, glsl.glassFragment, shared, { ...additive, side: THREE.DoubleSide }));
   glass.position.set(0, BALL.y, BALL.z);
   unmirrored.add(glass);
 
-  const flakes = 2600;
+  const flakes = lite ? 1300 : 2600;
   const rnd = rng(3);
   const snow = new THREE.BufferGeometry();
   snow.setAttribute("position", attr(Array.from({ length: flakes * 3 }, rnd), 3));
@@ -254,9 +368,33 @@ export async function buildWorld(shared: Uniforms, moon: THREE.Vector3, progress
   snowfall.frustumCulled = false;
   unmirrored.add(snowfall);
 
+  const blocks = scenery.blocks(material(glsl.worldVertex, glsl.worldFragment, shared, { side: THREE.DoubleSide, defines: { ...defines, SCATTER: "" } }), field);
+  for (const { mesh, simple } of blocks) unmirrored.add(mesh, ...(simple ? [simple] : []));
+
+  const gap = (eye: THREE.Vector3, s: THREE.Sphere) => eye.distanceTo(s.center) - s.radius;
+  const prune: World["prune"] = (eye, { scenery: share, reach, detail }) => {
+    for (const { main, trim, bounds } of structures) {
+      const away = gap(eye, bounds);
+      if (main) main.visible = away < reach;
+      if (trim) trim.visible = away < detail;
+    }
+    for (const s of sparks) {
+      s.share = Math.min(1, Math.max(0.1, detail / Math.max(1, gap(eye, s.bounds))));
+      s.points.geometry.setDrawRange(0, Math.ceil(s.total * s.share));
+    }
+    for (const { mesh, simple, total } of blocks) {
+      const close = gap(eye, mesh.boundingSphere!) < reach * 0.22;
+      mesh.visible = close || !simple;
+      mesh.count = Math.ceil(total * share);
+      if (!simple) continue;
+      simple.visible = !close;
+      simple.count = mesh.count;
+    }
+  };
+
   const crowd = people(shared);
   solid.add(crowd.mesh);
   for (const group of [solid, lights, unmirrored]) releaseAfterUpload(group);
   progress(1, "");
-  return { solid, lights, unmirrored, solids, walkPeople: crowd.walk };
+  return { solid, lights, unmirrored, solids, prune, walkPeople: crowd.walk };
 }
