@@ -258,7 +258,7 @@ async function main(): Promise<void> {
     }
     VIEWPOINTS.forEach((v, i) => {
       const last = i === VIEWPOINTS.length - 1;
-      const reached = last ? Math.hypot(feet.x - SUMMIT.x, feet.z - SUMMIT.z) < 5 : Math.hypot(feet.x - v.x, feet.z - v.z) < FIND;
+      const reached = last ? Math.hypot(feet.x - SUMMIT.x, feet.z - SUMMIT.z) < SUMMIT.r : Math.hypot(feet.x - v.x, feet.z - v.z) < FIND;
       if (reached && Math.abs(feet.y - spots[i].y) < 3) announce(i);
     });
   };
