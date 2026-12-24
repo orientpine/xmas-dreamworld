@@ -25,12 +25,15 @@ export class Panorama {
     this.stage.add(quad);
   }
 
-  refresh(): void {
+  /** While `parting`, the cloud behind the fireworks moves too fast to wait its turn; it lies across the picture's seam. */
+  refresh(parting: boolean): void {
     const whole = this.strip < 0;
     this.strip = whole ? 0 : (this.strip + 1) % STRIPS;
     this.target.scissorTest = !whole;
-    this.target.scissor.set((this.strip * WIDTH) / STRIPS, 0, WIDTH / STRIPS, HEIGHT);
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.render(this.stage, this.camera);
+    for (const strip of parting && !whole ? new Set([this.strip, 0, STRIPS - 1]) : [this.strip]) {
+      this.target.scissor.set((strip * WIDTH) / STRIPS, 0, WIDTH / STRIPS, HEIGHT);
+      this.renderer.setRenderTarget(this.target);
+      this.renderer.render(this.stage, this.camera);
+    }
   }
 }

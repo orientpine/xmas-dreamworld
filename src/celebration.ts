@@ -17,10 +17,8 @@ export interface Pose {
   fov: number;
   /** 0 black, 1 clear. */
   fade: number;
-  /** 0 the usual sky, 1 covered by northern lights. */
-  aurora: number;
-  /** The ground is out of sight, so scenery and reflections may rest. */
-  skyward: boolean;
+  /** 0 the usual sky, 1 without the cloud behind the writing and the fireworks. */
+  clear: number;
   /** How far the visitor may look around on their own, 0 to 1. */
   free: number;
 }
@@ -47,7 +45,7 @@ const MINT: Tint = [0.12, 0.95, 0.45];
 const LILAC: Tint = [0.68, 0.22, 1];
 const PEARL: Tint = [0.85, 0.9, 1];
 interface Volley { at: number; form: number; x: number; y: number; tint: Tint; heart: Tint; reach: number }
-const volley = (at: number, form: number, x: number, y: number, tint: Tint, heart: Tint, reach: number): Volley => ({ at: CUES.fireworks + at, form, x, y, tint, heart, reach });
+const volley = (at: number, form: number, x: number, y: number, tint: Tint, heart: Tint, reach: number): Volley => ({ at: CUES.fireworks - 1.9 + at, form, x, y, tint, heart, reach });
 /** One kind after another on the beat of the carol; then, with the second verse, all of them. Seconds of the burst after the scene begins. */
 const VOLLEYS: Volley[] = [
   volley(3.8, FORM.flower, 4, 88, GOLD, ROSE, 47),
@@ -140,6 +138,7 @@ export class Celebration {
   private readonly shardAt = Array.from({ length: 8 }, () => v3(0, 0, 0));
   private readonly shots: Shot[];
   private fired = 0;
+  private readonly glow = v3(0, 0, 0);
   private burst = false;
   private turning = { index: -1, by: 0 };
 
@@ -154,6 +153,7 @@ export class Celebration {
       return p;
     };
 
+    const sharp = glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;").replace("varying float vPx;", "const float vPx = 99.0;");
     const seeds: number[] = [];
     const slots: number[] = [];
     // Slots take turns, so that drawing fewer points thins every burst alike.
@@ -166,8 +166,8 @@ export class Celebration {
         }
       }
     }
-    this.sparks = points({ position: [Array(slots.length * 3).fill(0), 3], aSeed: [seeds, 4], aSlot: [slots, 1] }, glsl.fireworkVertex, glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;"), { uShell: { value: this.shells }, uTint: { value: this.tints }, uHeart: { value: this.hearts }, uReach: { value: this.reaches } }, { SLOTS });
-    this.ink = points({ position: [this.text.ink, 3], aAt: [this.text.marks, 1] }, glsl.inkVertex, glsl.bulbFragment.replace("varying float vSoft;", "const float vSoft = 0.0;"), { uPen: { value: this.pen } });
+    this.sparks = points({ position: [Array(slots.length * 3).fill(0), 3], aSeed: [seeds, 4], aSlot: [slots, 1] }, glsl.fireworkVertex, sharp, { uShell: { value: this.shells }, uTint: { value: this.tints }, uHeart: { value: this.hearts }, uReach: { value: this.reaches } }, { SLOTS });
+    this.ink = points({ position: [this.text.ink, 3], aAt: [this.text.marks, 1] }, glsl.inkVertex, sharp, { uPen: { value: this.pen } });
     this.shards = points({ position: [Array(24).fill(0), 3], aSize: [Array(8).fill(0), 1] }, glsl.shardVertex, glsl.shardFragment, {});
     this.glitter = new Trail(shared, 700, 1.5, 0.3);
     this.group.add(this.glitter.points);
@@ -185,12 +185,13 @@ export class Celebration {
     });
     this.drops = Array.from({ length: GIFTS * 3 }, () => ({ x: (rnd() - 0.5) * 38, z: -118 - rnd() * 34, from: CUES.gifts + 0.6 + rnd() * 3, speed: 4.6 + rnd() * 1.8, spin: rnd() * 6, size: 0.8 + rnd() * 0.7 }));
 
-    const front = (t: number) => { const a = -0.22 + t * 0.022; return v3(-Math.sin(a) * 30, 8.5 + t * 0.12, PLAZA.z + Math.cos(a) * 30); };
+    /** Arrives above the roofs, in line with the street, and sinks before the tree. */
+    const front = (t: number) => { const a = -0.1 + t * 0.022; return v3(-Math.sin(a) * 30, lerp(23, 9.8, smoothstep(4.4, CUES.wave - 4.6, t)), PLAZA.z + Math.cos(a) * 30); };
     /** Once round the tree and up, so that the town turns past instead of the visitor turning on the spot. */
     const round = (t: number) => smoothstep(CUES.wave - 4.6, CUES.wave + 6, t);
     const orbit = (t: number) => {
       const k = round(t);
-      const a = -0.22 + (CUES.wave - 4.6) * 0.022 + 2.8 * k;
+      const a = -0.1 + (CUES.wave - 4.6) * 0.022 + 2.68 * k;
       // Inside the ring of houses until it is above their roofs.
       const r = lerp(30, 54, k) - 20 * Math.sin(k * Math.PI);
       return v3(-Math.sin(a) * r, lerp(46, 9.8, (1 - k) ** 2), PLAZA.z + Math.cos(a) * r);
@@ -202,7 +203,6 @@ export class Celebration {
       { at: CUES.wave - 4.6, ease: 2, fov: 66, eye: orbit, look: (t) => v3(4 * round(t), lerp(12.5, 4, round(t)), lerp(PLAZA.z, -96, round(t))) },
       { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 60, back: v3(0, 3, -40), eye: () => v3(-12, 20, -122), look: () => v3(-1, 66, -18) },
       { at: CUES.fireworks - 0.6, ease: 4, fov: 68, half: 58, back: v3(0, 3, -40), eye: (t) => v3(-13, 18 + (t - CUES.fireworks) * 0.1, -125), look: () => v3(0, 68, -20) },
-      { at: CUES.aurora - 1.2, ease: 4.4, fov: 78, eye: () => v3(-13, 20.3, -125), look: (t) => v3(34 - (t - CUES.aurora) * 7, 132, -36) },
       { at: CUES.gifts - 1.6, ease: 4.6, fov: 66, eye: () => v3(-13, 5.5, -164), look: () => v3(-2, 12.5, -139) },
       { at: CUES.landing + 0.4, ease: 4.6, fov: 68, eye: () => v3(-18.5, 18, -170), look: () => v3(-12, 15, -140) },
       { at: CUES.boarding, ease: 2.7, fov: 72, eye: () => sleigh.seat(this.course()), look: (t) => tourAt(t + 1.5).add(v3(0, -1.5, 0)).lerp(tourAt(t + 0.9).add(v3(0, 6, 0)), 0.5) },
@@ -230,6 +230,7 @@ export class Celebration {
     this.turning = { index: -1, by: 0 };
     this.fired = VOLLEYS.filter((v) => v.at - RISE < at).length;
     this.burst = at > CUES.lit;
+    this.glow.set(0, 0, 0);
     for (const s of this.shells) s.w = -99;
     this.group.visible = true;
   }
@@ -258,7 +259,7 @@ export class Celebration {
     this.shared.uWave.value.set(t - CUES.wave, 1 - smoothstep(CUES.writing - 2, CUES.writing + 0.2, t));
     this.pen.set(clamp((t - PEN.from) / (PEN.to - PEN.from)) * 1.001, 1 - smoothstep(CUES.fireworks - 1.6, CUES.fireworks - 0.2, t));
     this.ink.visible = t > PEN.from && t < CUES.fireworks;
-    this.fire(time, share);
+    this.fire(time, dt, share);
     this.rain(time, dt);
 
     const pose = t < CUES.moon ? this.direct(start, aspect) : this.moonrise();
@@ -292,8 +293,7 @@ export class Celebration {
     return {
       eye, yaw: from.yaw + by * e, pitch: lerp(from.pitch, to.pitch, e), fov: lerp(from.fov, to.fov, e),
       fade: (this.brief ? smoothstep(0, 0.8, t) : 1) * (1 - smoothstep(CUES.moon - 0.9, CUES.moon - 0.1, t)),
-      aurora: smoothstep(CUES.aurora, CUES.aurora + 3.5, t) * (1 - smoothstep(CUES.gifts - 1.5, CUES.gifts + 1, t)),
-      skyward: t > CUES.writing + 2 && t < CUES.gifts - 1.6,
+      clear: smoothstep(CUES.writing - 2.2, CUES.writing + 2.2, t) * (1 - smoothstep(CUES.gifts - 1.6, CUES.gifts + 2.4, t)),
       free: smoothstep(CUES.ride, CUES.ride + 1.5, t) * (1 - smoothstep(CUES.moon - 2.6, CUES.moon - 0.9, t)),
     };
   }
@@ -301,7 +301,7 @@ export class Celebration {
   /** A long lens from the summit: the team crosses the moon. */
   private moonrise(): Pose {
     const eye = v3(SUMMIT.x, SUMMIT.y + 5, SUMMIT.z);
-    return { eye, ...flat(eye, eye.clone().add(this.moon)), fov: 19, fade: smoothstep(CUES.moon, CUES.moon + 1, this.t), aurora: 0, skyward: true, free: 0 };
+    return { eye, ...flat(eye, eye.clone().add(this.moon)), fov: 19, fade: smoothstep(CUES.moon, CUES.moon + 1, this.t), clear: 0, free: 0 };
   }
 
   /** Where the sleigh flies while it takes part; out of sight while others have the stage. */
@@ -373,7 +373,7 @@ export class Celebration {
     this.reaches[slot] = reach;
   }
 
-  private fire(time: number, share: number): void {
+  private fire(time: number, dt: number, share: number): void {
     const { t } = this;
     if (!this.burst && t > CUES.lit) {
       this.burst = true;
@@ -389,10 +389,12 @@ export class Celebration {
       const since = time - s.w - this.tints[i].w;
       if (since < 0 || since > 4) return;
       const long = this.hearts[i].w === FORM.falls || this.hearts[i].w === FORM.willow;
-      const power = 0.55 * smoothstep(0, 0.07, since) * Math.exp(-since * (long ? 1.1 : 2.4));
+      const power = 0.42 * smoothstep(0, 0.45, since) * Math.exp(-since * (long ? 0.9 : 1.5));
       flash.add(v3(this.tints[i].x, this.tints[i].y, this.tints[i].z).multiplyScalar(power));
     });
-    flash.clampLength(0, 1.5);
+    // Overlapping bursts blend into one swelling light instead of a string of blinks.
+    this.glow.lerp(flash.clampLength(0, 0.6), 1 - Math.exp(-dt * 5));
+    flash.copy(this.glow);
     this.sparks.visible = this.shells.some((s) => time - s.w < 5.5);
     this.sparks.geometry.setDrawRange(0, SLOTS * TAIL * Math.ceil(COMETS * share));
   }

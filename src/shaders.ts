@@ -10,6 +10,10 @@ uniform sampler2D uNoise;
 /** Light of the fireworks above the street. */
 uniform vec3 uFlash;
 
+/** normalize() of a zero vector and pow() of a hair below zero are undefined, and differ between GPUs. */
+vec3 unit(vec3 v) { return v / sqrt(max(dot(v, v), 1e-12)); }
+float rimOf(float facing, float power) { return pow(max(1.0 - facing, 0.0), power); }
+
 vec3 flashAt(vec3 p, vec3 n) {
   vec3 to = vec3(0.0, 85.0, -20.0) - p;
   return uFlash * (0.3 + 0.7 * max(dot(n, normalize(to)), 0.0)) * exp(-length(to) * 0.008);
@@ -92,6 +96,8 @@ void main() {
   p.y += abs(sin(uTime * 6.2 * aWalk.y + aWalk.x)) * 0.035 * aWalk.y;
   vCol = mix(aCol, aCoat, step(0.99, aCol.r));
   p = (instanceMatrix * vec4(p, 1.0)).xyz;
+  // Someone the visitor walks right through draws aside instead of filling the picture.
+  p = mix(instanceMatrix[3].xyz, p, smoothstep(0.45, 1.0, distance(instanceMatrix[3].xz, uEye.xz)));
   n = mat3(instanceMatrix) * n;
 #endif
 #ifdef SCATTER
@@ -133,12 +139,12 @@ vec3 bump(vec3 n, vec2 q, float scale, float amount) {
   float c = texture2D(uNoise, q * scale).r;
   float dx = texture2D(uNoise, q * scale + vec2(0.008, 0.0)).r - c;
   float dy = texture2D(uNoise, q * scale + vec2(0.0, 0.008)).r - c;
-  return normalize(n + vec3(-dx, 0.0, -dy) * amount);
+  return unit(n + vec3(-dx, 0.0, -dy) * amount);
 }
 
 void main() {
   float mat = floor(vMat.x + 0.5);
-  vec3 N = normalize(vNor) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 N = unit(vNor) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 V = normalize(uEye - vPos);
   vec3 alb = vCol;
   vec3 glow = vGlow;
@@ -192,12 +198,12 @@ void main() {
   } else if (mat == 4.0) {
     N = bump(N, q, 0.35, 3.0);
     float vein = texture2D(uNoise, q * 0.22).r;
-    float f = pow(1.0 - abs(dot(N, V)), 2.4);
+    float f = rimOf(abs(dot(N, V)), 2.4);
     emit += vec3(0.05, 0.19, 0.42) * (0.20 + 1.5 * f) + vec3(0.12, 0.34, 0.60) * smoothstep(0.035, 0.0, abs(vein - 0.5)) * 0.5;
     rim = 0.5;
   } else if (mat == 5.0) {
     vec3 r = reflect(-V, N);
-    float f = 0.25 + 0.75 * pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float f = 0.25 + 0.75 * rimOf(max(dot(N, V), 0.0), 3.0);
     float town = texture2D(uNoise, r.xz * 0.9 + r.y).g;
     vec3 env = skyBase(vec3(r.x, abs(r.y), r.z)) * 3.0 + vec3(1.0, 0.38, 0.09) * smoothstep(0.60, 0.72, town) * smoothstep(0.35, -0.25, r.y) * 1.6;
     env += vec3(0.8, 0.9, 1.0) * pow(max(dot(r, uMoon), 0.0), 220.0) * 6.0;
@@ -244,12 +250,13 @@ void main() {
 
   float moon = max((dot(N, uMoon) + moonWrap) / (1.0 + moonWrap), 0.0);
   vec3 ambient = mix(vec3(0.006, 0.009, 0.030), vec3(0.016, 0.032, 0.105), N.y * 0.5 + 0.5) * (mat == 6.0 ? 2.6 : 1.0);
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  float fres = rimOf(max(dot(N, V), 0.0), 3.0);
   vec3 gold = vec3(0.95, 0.38, 0.12) * max(dot(N, uSun), 0.0) * sunReach(vPos);
   vec3 c = alb * (ambient + vec3(0.10, 0.19, 0.46) * moon + gold + glow) + emit;
   c += vec3(0.05, 0.10, 0.28) * fres * rim * (0.35 + 0.65 * max(N.y, 0.0));
   c += alb * flashAt(vPos, N) * 1.3;
-  gl_FragColor = vec4(applyFog(c, vPos), 1.0);
+  // Smoothed edges can carry vertex light a little below zero, which the film curve would turn into white specks.
+  gl_FragColor = vec4(max(applyFog(c, vPos), 0.0), 1.0);
 }
 `;
 
@@ -297,7 +304,7 @@ void main() {
   vec2 g0 = vec2(texture2D(uNoise, q * 0.11 + vec2(e, 0.0)).r, texture2D(uNoise, q * 0.11 + vec2(0.0, e)).r) - c0;
   float c1 = texture2D(uNoise, q * 0.55).a;
   vec2 g1 = vec2(texture2D(uNoise, q * 0.55 + vec2(e, 0.0)).a, texture2D(uNoise, q * 0.55 + vec2(0.0, e)).a) - c1;
-  vec3 N = normalize(vNor + vec3(-g0.x, 0.0, -g0.y) * 4.0 + vec3(-g1.x, 0.0, -g1.y) * 5.0 * (0.25 + 0.75 * near) * (1.0 - 0.65 * smoothstep(-396.0, -430.0, vPos.z)));
+  vec3 N = unit(vNor + vec3(-g0.x, 0.0, -g0.y) * 4.0 + vec3(-g1.x, 0.0, -g1.y) * 5.0 * (0.25 + 0.75 * near) * (1.0 - 0.65 * smoothstep(-396.0, -430.0, vPos.z)));
 
   // Slopes: drifts and wind ridges large enough to read from far above.
   float slope = 1.0 - smoothstep(0.02, 0.35, wet);
@@ -347,7 +354,7 @@ void main() {
   refl += texture2D(uReflection, uv - vec2(0.0, smear * 2.3)).rgb * 0.11;
 #endif
 
-  float fres = pow(1.0 - max(V.y, 0.0), 3.0);
+  float fres = rimOf(max(V.y, 0.0), 3.0);
   vec3 stone = vec3(0.022, 0.028, 0.050) * (0.4 + 1.2 * c1) * (ambient * 3.0 + vGlow * 1.3 + vec3(0.10, 0.2, 0.5) * moon);
   float puddle = 0.45 + 0.55 * smoothstep(0.62, 0.40, texture2D(uNoise, q * 0.19 + 0.21).a);
   vec3 roadCol = stone + refl * (0.30 + 0.95 * fres) * puddle;
@@ -360,7 +367,7 @@ void main() {
 
   vec3 c = mix(mix(roadCol, iceCol, ice), snowCol, snow);
   c += mix(vec3(0.03), vec3(0.50, 0.55, 0.65), snow) * flashAt(vPos, N) * 1.1;
-  gl_FragColor = vec4(applyFog(c, vPos), 1.0);
+  gl_FragColor = vec4(max(applyFog(c, vPos), 0.0), 1.0);
 }
 `;
 
@@ -386,6 +393,8 @@ attribute vec3 aInfo;
 attribute vec2 aBob;
 varying vec3 vCol;
 varying float vSoft;
+/** Width of the bulb in pixels. */
+varying float vPx;
 
 vec3 spin(vec3 p, vec3 c, float a) {
   vec2 d = p.xz - c.xz;
@@ -433,22 +442,25 @@ void main() {
     if (age > 0.0) {
       vec3 hue = 0.5 + 0.5 * cos(6.2832 * (age * 0.16 - length(town) * 0.006 + phase * 0.12 + vec3(0.0, 0.33, 0.67)));
       tint = mix(tint, hue * hue * max(tint.r, tint.b) * 1.7, uWave.y * 0.85 * smoothstep(0.0, 0.5, age));
-      pulse *= 1.0 + 4.5 * exp(-age * 1.9) * uWave.y;
+      pulse *= 1.0 + 4.0 * smoothstep(0.0, 0.4, age) * exp(-age * 1.9) * uWave.y;
     }
   }
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   // The sprite is wider than the bulb so the halo has room; tiny sprites trade size for brightness.
   float px = size * 3.4 * uPixels / max(-mv.z, 0.1);
-  float shown = clamp(px, 1.6, uPixels * LARGEST);
-  float keep = min(1.0, px / shown);
-  gl_PointSize = shown;
+  vPx = clamp(px, 1.6, uPixels * LARGEST);
+  float keep = min(1.0, px / vPx);
+  gl_PointSize = max(vPx, 4.0);
+  // A sprite is dropped whole once its centre leaves the picture, so it fades out just before.
+  vec2 room = (1.0 - abs(gl_Position.xy) / max(gl_Position.w, 0.001)) * uPixels / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+  float inside = smoothstep(0.0, 0.4 * vPx, min(room.x, room.y));
   float haze = exp(-pow(length(p - uEye) * uFog, 1.35) * 0.55);
   if (kind > 3.5) haze = max(haze, 0.62);
   float clip = uMirror > 0.5 && p.y < 0.0 ? 0.0 : 1.0;
   // From the summit the far town may shine brighter than its size allows.
   vSoft = step(6.5, kind);
-  vCol = tint * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip;
+  vCol = tint * uBoost * pulse * mix(keep * keep, keep * 1.15, uReveal) * haze * clip * inside;
 }
 `;
 
@@ -456,14 +468,21 @@ export const bulbFragment = /* glsl */ `
 precision highp float;
 varying vec3 vCol;
 varying float vSoft;
+varying float vPx;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0) discard;
   float fade = 1.0 - d;
-  float core = smoothstep(0.34, 0.12, d);
-  float halo = fade * fade * exp(-d * 3.6);
+  // A core of a pixel or two would flare and vanish as it slides across the pixel grid.
+  // Never narrower than a pixel, and dimmer in return, it gives the same light at every place.
+  float wide = 0.5 * vPx;
+  float r = d * max(wide, 2.0);
+  float spread = 0.029 * wide * wide + 0.36;
+  float core = 0.0277 * wide * wide / spread * exp(-0.5 * r * r / spread);
+  float blur = sqrt(r * r + 0.5) / wide;
+  float halo = max(0.0, 1.0 - blur) * max(0.0, 1.0 - blur) * exp(-blur * 3.6);
   vec3 c = vCol * vec3(1.0, 0.80, 0.55) * halo * 0.80 + (vCol * 1.8 + vec3(0.30, 0.20, 0.06) * dot(vCol, vec3(0.5))) * core;
-  gl_FragColor = vec4(mix(c, vCol * fade * fade, vSoft), 1.0);
+  gl_FragColor = vec4(mix(c, vCol * fade * fade * min(1.0, vPx * vPx / 16.0), vSoft), 1.0);
 }
 `;
 
@@ -479,6 +498,8 @@ void main() {
 export const skyFragment = /* glsl */ `
 ${COMMON}
 uniform float uAurora;
+/** 1 while the cloud behind the fireworks is drawn aside. */
+uniform float uClear;
 uniform vec3 uMeteorHead;
 uniform vec3 uMeteorTail;
 uniform float uMeteor;
@@ -521,7 +542,7 @@ float cloud(vec2 p) {
   e = max(e, mound(q, vec2(0.058, 0.080), vec2(0.026, 0.018)));
   e = max(e, mound(q, vec2(0.905, 0.075), vec2(0.050, 0.036)));
   e = max(e, mound(q, vec2(0.700, 0.070), vec2(0.085, 0.046)));
-  e = max(e, mound(q, vec2(0.500, 0.105), vec2(0.060, 0.045)));
+  e = max(e, mound(q, vec2(0.500, 0.105), vec2(0.060, 0.045)) - 1.7 * uClear);
   e = max(e, (0.016 - p.y) * 26.0);
   float mass = textureLod(uNoise, p * 6.0 + vec2(w * 6.0, 0.62), 0.0).r;
   float puff = textureLod(uNoise, p * 5.0 + vec2(w * 5.0, 0.1), 0.0).a * 0.50 + textureLod(uNoise, p * 13.0 + vec2(w * 13.0, 0.3), 0.0).a * 0.31 + textureLod(uNoise, p * 37.0, 0.0).a * 0.19;
@@ -566,8 +587,6 @@ void main() {
 
   // Aurora: a stack of thin slices through folded curtains.
   if (uAurora > 0.01 && d.y > 0.02) {
-    // Beyond its usual strength the single curtain unfolds into many that span the sky.
-    float full = clamp(uAurora - 1.4, 0.0, 1.0);
     vec3 a = vec3(0.0);
     for (int i = 0; i < AURORA_STEPS; i++) {
       float t = float(i) / float(AURORA_STEPS);
@@ -575,15 +594,10 @@ void main() {
       float fold = texture2D(uNoise, p * 0.085 + vec2(uTime * 0.0016, 0.13)).r;
       float ray = texture2D(uNoise, vec2(p.x * 0.42 + fold * 1.6 + uTime * 0.004, 0.31)).a;
       float band = smoothstep(0.050, 0.0, abs(fold - 0.52));
-      if (full > 0.0) {
-        float wide = texture2D(uNoise, p * 0.15 + vec2(0.37 - uTime * 0.0022, 0.6 + fold * 0.12)).r;
-        band += full * 0.8 * smoothstep(0.075, 0.0, abs(fract(wide * 3.0) - 0.5) / 3.0);
-      }
-      vec3 tint = mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.12, 0.95), smoothstep(0.1, mix(0.95, 0.55, full), t));
-      tint = mix(tint, tint.brg + vec3(0.1, 0.0, 0.1), full * smoothstep(0.55, 0.70, texture2D(uNoise, p * 0.05 + 0.4).r));
+      vec3 tint = mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.12, 0.95), smoothstep(0.1, 0.95, t));
       a += tint * band * (0.10 + 1.5 * smoothstep(0.35, 0.75, ray)) * (1.0 - t) * (1.0 - t);
     }
-    c += a / float(AURORA_STEPS) * 0.85 * min(uAurora, 1.4) * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
+    c += a / float(AURORA_STEPS) * 0.85 * uAurora * smoothstep(0.03, 0.30, d.y) * (1.0 - 0.75 * pow(m, 5.0));
   }
 
 #endif
@@ -636,7 +650,7 @@ void main() {
   cover = painted.a;
 #endif
 #ifndef SKY_BAKE
-  c += uFlash * (0.022 + 0.15 * cover) * smoothstep(-0.3, 0.9, dot(d, vec3(0.0, 0.46, 0.89)));
+  c += uFlash * (0.022 + 0.08 * cover) * smoothstep(-0.3, 0.9, dot(d, vec3(0.0, 0.46, 0.89)));
   if (uMeteor > 0.0) {
     vec3 ab = uMeteorHead - uMeteorTail;
     float t = clamp(dot(d - uMeteorTail, ab) / dot(ab, ab), 0.0, 1.0);
@@ -665,9 +679,9 @@ ${COMMON}
 varying vec3 vPos;
 varying vec3 vNor;
 void main() {
-  vec3 N = normalize(vNor) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 N = unit(vNor) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 V = normalize(uEye - vPos);
-  float f = min(pow(1.0 - abs(dot(N, V)), 3.4), 0.55);
+  float f = min(rimOf(abs(dot(N, V)), 3.4), 0.55);
   vec3 r = reflect(-V, N);
   float streak = texture2D(uNoise, vec2(r.x * 0.35 + r.z * 0.2, r.y * 1.1)).r;
   float lights = smoothstep(0.66, 0.78, texture2D(uNoise, r.xz * 0.8 + r.y * 0.6).g) * smoothstep(0.5, -0.1, r.y);
@@ -676,6 +690,8 @@ void main() {
   c += vec3(0.05, 0.10, 0.22) * smoothstep(0.50, 0.75, streak) * 0.22;
   c += vec3(1.0, 0.36, 0.08) * lights * 0.05;
   c += vec3(0.8, 0.92, 1.0) * pow(max(dot(r, uMoon), 0.0), 260.0) * 3.5;
+  // Walking through the glass, it thins out instead of flashing past in one frame.
+  c *= smoothstep(0.5, 6.0, length(vPos - uEye));
   gl_FragColor = vec4(c * exp(-pow(length(vPos - uEye) * uFog, 1.35) * 0.6), 1.0);
 }
 `;
@@ -740,7 +756,9 @@ void main() {
   gl_Position = projectionMatrix * mv;
   float live = age < 1.0 ? 1.0 - age : 0.0;
   gl_PointSize = live > 0.0 ? clamp(uSize * (0.6 + 0.9 * aSeed) * uPixels / max(-mv.z, 0.2), 1.8, 44.0) : 0.0;
-  float glitter = 0.35 + 0.65 * step(0.4, fract(aSeed * 9.0 + uTime * (2.0 + aSeed * 3.0)));
+  // A slow swell: hard sparks this close to the visitor read as flicker.
+  float glitter = 0.72 + 0.28 * sin(aSeed * 57.0 + uTime * (1.5 + aSeed * 2.0));
+  live *= smoothstep(0.0, 0.12, age) * smoothstep(0.8, 3.0, -mv.z);
   vCol = mix(vec3(1.0, 0.70, 0.26), vec3(0.45, 1.0, 0.92), step(0.86, aSeed)) * live * glitter * 1.5;
 }
 `;
@@ -749,7 +767,7 @@ export const dustFragment = /* glsl */ `
 precision highp float;
 varying vec3 vCol;
 void main() {
-  vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
+  vec2 q = min(abs(gl_PointCoord - 0.5) * 2.0, 1.0);
   float d = length(q);
   float cross = max(0.0, 1.0 - q.x * 7.0) * (1.0 - q.y) + max(0.0, 1.0 - q.y * 7.0) * (1.0 - q.x);
   gl_FragColor = vec4(vCol * (smoothstep(0.55, 0.0, d) + cross * 0.8), 1.0);
@@ -798,7 +816,9 @@ uniform vec2 uTexel;
 uniform float uFirst;
 varying vec2 vUv;
 vec3 tap(vec2 o) {
-  vec3 c = min(texture2D(uMap, vUv + o * uTexel).rgb, vec3(24.0));
+  vec3 c = texture2D(uMap, vUv + o * uTexel).rgb;
+  // False for a broken pixel as well as for an endless one.
+  c = c.r + c.g + c.b < 1e4 ? clamp(c, 0.0, 24.0) : vec3(0.0);
   // The first pass keeps bright parts and tames single-pixel sparkle.
   if (uFirst > 0.5) {
     float l = max(c.r, max(c.g, c.b));
@@ -840,6 +860,7 @@ varying vec2 vUv;
 vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
   vec3 c = texture2D(uMap, vUv).rgb;
+  c = c.r + c.g + c.b < 1e4 ? max(c, 0.0) : vec3(0.0);
   if (uShading > 0.5) {
     vec2 px = 1.0 / vec2(textureSize(uShade, 0));
     float shade = 0.25 * (texture2D(uShade, vUv + px * vec2(-1.0, -1.0)).r + texture2D(uShade, vUv + px * vec2(1.0, -1.0)).r + texture2D(uShade, vUv + px * vec2(-1.0, 1.0)).r + texture2D(uShade, vUv + px).r);
@@ -974,13 +995,13 @@ void main() {
       // A curtain of gold pours from a line across the sky.
       float t = burst - aSeed.y * 2.4;
       p += vec3((aSeed.x * 2.0 - 1.0) * reach, -3.0 * t - 5.0 * t * t, 0.0);
-      bright = step(0.0, t) * (1.0 - smoothstep(1.1, 2.1, t)) * (0.6 + 0.6 * fract(dice * 31.0 + uTime * 7.0));
+      bright = step(0.0, t) * (1.0 - smoothstep(1.1, 2.1, t)) * (0.9 + 0.3 * sin(dice * 190.0 + uTime * 11.0));
       col = mix(tint.rgb, heart.rgb, exp(-max(t, 0.0) * 4.0));
       reach = 0.0; fall = 0.0; life = 5.0;
     }
     p += dir * reach * open - vec3(0.0, fall * burst * burst * 0.5, 0.0);
     float fade = 1.0 - smoothstep(life * 0.5 + dice * 0.5, life * 0.85 + dice * 0.5, burst);
-    float crackle = mix(1.0, step(0.45, fract(dice * 37.0 + aSeed.y * 11.0 + uTime * 9.0)) * 1.7, smoothstep(life * 0.4, life * 0.7, burst));
+    float crackle = mix(1.0, 0.3 + 1.1 * pow(0.5 + 0.5 * sin(dice * 230.0 + aSeed.y * 70.0 + uTime * 12.0), 2.0), smoothstep(life * 0.4, life * 0.7, burst));
     if (form != 6) bright = max(bright, form == 5 && burst < 0.75 ? 0.0 : fade * crackle);
     float hot = form == 5 && burst > 0.75 ? burst - 0.75 : burst;
     col = mix(col, vec3(1.0, 0.92, 0.8), exp(-hot * 7.0));
@@ -988,6 +1009,8 @@ void main() {
   }
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = bright > 0.004 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+  // Rockets rise from behind the roofs, but nothing stands in front of a burst.
+  if (age > tint.w) gl_Position.z = -0.999 * gl_Position.w;
   gl_PointSize = clamp(size * 4.4 * uPixels / max(-mv.z, 1.0), 2.0, uPixels * 0.06);
   vCol = col * bright * 1.9;
 }
