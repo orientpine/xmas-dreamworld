@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     controls.enabled = false;
     speed.set(0, 0);
     document.body.classList.add("ending");
-    document.exitPointerLock();
+    controls.unlock();
     ending.begin({ eye: camera.position.clone(), yaw: controls.yaw, pitch: controls.pitch, fov: camera.fov }, at);
     void sound.playCarol(() => ending.time);
   };
@@ -452,6 +452,8 @@ async function main(): Promise<void> {
     if (jump !== undefined) celebrate(Math.max(0, jump));
   });
   document.addEventListener("pointerlockchange", () => {
+    // A lock asked for just before the ending may be granted late; the skip button needs the cursor.
+    if (ending.active) controls.unlock();
     document.body.classList.toggle("paused", started && document.pointerLockElement === null);
     if (started) wake();
   });

@@ -42,6 +42,11 @@ export class Controls {
     }
   }
 
+  /** Phones have no pointer lock at all, not even the call that ends one. */
+  unlock(): void {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
   /** Walking input in the player's frame: x right, y forward, length up to 1. */
   walk(): { x: number; y: number; run: boolean } {
     const on = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
