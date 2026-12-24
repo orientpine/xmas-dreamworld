@@ -99,3 +99,13 @@ test("with reduced motion the ending stops before the empty sky", () => {
   while (ending.update(0.1, 1, 1.6)) expect(ending.time).toBeLessThan(CUES.writing - 2);
   expect(ending.active).toBe(false);
 });
+
+test("with reduced motion the camera stands still", () => {
+  const { ending, begin } = stage(true);
+  begin(0);
+  const first = ending.update(0.1, 1, 1.6)!;
+  for (let pose = ending.update(0.1, 1, 1.6); pose; pose = ending.update(0.1, 1, 1.6)) {
+    expect(pose.eye.distanceTo(first.eye)).toBeLessThan(1e-6);
+    expect([pose.yaw, pose.pitch, pose.fov]).toEqual([first.yaw, first.pitch, first.fov]);
+  }
+});

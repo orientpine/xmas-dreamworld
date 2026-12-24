@@ -195,7 +195,9 @@ export class Celebration {
       const r = lerp(30, 54, k) - 20 * Math.sin(k * Math.PI);
       return v3(-Math.sin(a) * r, lerp(46, 9.8, (1 - k) ** 2), PLAZA.z + Math.cos(a) * r);
     };
-    this.shots = [
+    // With reduced motion one still view over the tree and the street shows it all.
+    const still: Shot = { at: 0, ease: 0, fov: 66, eye: () => orbit(CUES.wave + 6), look: () => v3(4, 4, -96) };
+    this.shots = brief ? [still] : [
       { at: 0, ease: 5.8, fov: 62, eye: front, look: () => v3(0, 12.5, PLAZA.z) },
       { at: CUES.wave - 4.6, ease: 2, fov: 66, eye: orbit, look: (t) => v3(4 * round(t), lerp(12.5, 4, round(t)), lerp(PLAZA.z, -96, round(t))) },
       { at: CUES.writing - 2.2, ease: 4.4, fov: 64, half: 60, back: v3(0, 3, -40), eye: () => v3(-12, 20, -122), look: () => v3(-1, 66, -18) },
@@ -283,13 +285,13 @@ export class Celebration {
     // The way round is settled when the scene changes; a half turn must not change its mind midway.
     if (index !== this.turning.index) this.turning = { index, by: wrap(to.yaw - from.yaw) };
     const by = this.turning.by + wrap(to.yaw - from.yaw - this.turning.by);
-    if (index === 0) {
+    if (index === 0 && !this.brief) {
       eye.y += clamp(from.eye.distanceTo(to.eye) * 0.14, 26, 46) * Math.sin(e * Math.PI);
       skirtCastle(eye);
     }
     return {
       eye, yaw: from.yaw + by * e, pitch: lerp(from.pitch, to.pitch, e), fov: lerp(from.fov, to.fov, e),
-      fade: 1 - smoothstep(CUES.moon - 0.9, CUES.moon - 0.1, t),
+      fade: (this.brief ? smoothstep(0, 0.8, t) : 1) * (1 - smoothstep(CUES.moon - 0.9, CUES.moon - 0.1, t)),
       aurora: smoothstep(CUES.aurora, CUES.aurora + 3.5, t) * (1 - smoothstep(CUES.gifts - 1.5, CUES.gifts + 1, t)),
       skyward: t > CUES.writing + 2 && t < CUES.gifts - 1.6,
       free: smoothstep(CUES.ride, CUES.ride + 1.5, t) * (1 - smoothstep(CUES.moon - 2.6, CUES.moon - 0.9, t)),

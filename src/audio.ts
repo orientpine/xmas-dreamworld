@@ -159,7 +159,7 @@ export class Sound {
     try {
       const buffer = await ctx.decodeAudioData((await this.carolBytes!).slice(0));
       if (turn !== this.carolTurn) return;
-      this.bed.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+      this.setBed(0, 0, 0.6);
       const source = new AudioBufferSourceNode(ctx, { buffer });
       const level = new GainNode(ctx, { gain: 0 });
       level.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
@@ -174,10 +174,20 @@ export class Sound {
   stopCarol(): void {
     this.carolTurn++;
     if (!this.ctx) return;
-    this.bed.gain.setTargetAtTime(1, this.ctx.currentTime + (this.carol ? 1.2 : 0), 1.6);
+    this.setBed(1, this.carol ? 1.2 : 0, 1.6);
     this.carol?.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
     this.carol?.source.stop(this.ctx.currentTime + 2.5);
     this.carol = undefined;
+  }
+
+  /** The latest wish counts: a return still waiting its turn must not sound into a new carol. */
+  private setBed(level: number, delay: number, pace: number): void {
+    const { gain } = this.bed;
+    const now = this.ctx!.currentTime;
+    const held = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(held, now);
+    gain.setTargetAtTime(level, now + delay, pace);
   }
 
   swell(on: boolean): void {
